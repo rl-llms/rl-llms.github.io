@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluating after RL | Field notes on RL for LLMs</title>
+<meta name="description" content="Training reward shows the policy learned the reward. Four checks that show whether it learned the task, and how sure you can be.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 6 &middot; Practice</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html" class="here" aria-current="page"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 6 &middot; Post 29 of 30</div><h1>Evaluating after RL</h1><p class="lede">Training reward shows the policy learned the reward. Four checks that show whether it learned the task, and how sure you can be.</p><div class="meta"><span>10 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="29-evaluation" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot points at two bars with error whiskers beside a tall ruler"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="292" cy="190" rx="45" ry="55" transform="rotate(0 292 190)"/><ellipse class="wash w-madder" cx="382" cy="176" rx="45" ry="70" transform="rotate(0 382 176)"/><ellipse class="wash w-ochre" cx="120" cy="170" rx="85" ry="55" transform="rotate(0 120 170)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(110 236) rotate(0) scale(1.05)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><rect class="ink" x="270" y="152" width="44" height="84" rx="2"/><rect class="ink" x="360" y="122" width="44" height="114" rx="2"/><path class="ink" d="M292 134 L292 170 M282 134 L302 134 M282 170 L302 170"/><path class="ink" d="M382 102 L382 142 M372 102 L392 102 M372 142 L392 142"/><path class="ink" d="M444 70 L444 236"/><path class="ink thin" d="M444 90 L456 90 M444 120 L452 120 M444 150 L456 150 M444 180 L452 180 M444 210 L456 210"/><path class="ink thin" stroke-dasharray="5 6" d="M246 152 L436 152"/></g></svg></div><figcaption>measure again, with a different ruler</figcaption></figure><h2>Four questions a finished run has to answer</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Question</th><th>Check</th></tr></thead>
+<tbody>
+<tr><td>Did it learn the task, or the checker?</td><td>Held-out tasks scored by a stricter, separate verifier (<a href="20-reward-hacking.html">post 20</a>, <a href="28-dashboard.html">post 28</a>)</td></tr>
+<tr><td>Is the gain larger than the noise?</td><td>An interval on the pass rate, and a paired comparison with the base model</td></tr>
+<tr><td>What did it cost elsewhere?</td><td>Benchmarks outside the training domain, the limits of <a href="21-constraints.html">post 21</a>, and the token bill</td></tr>
+<tr><td>Is the model more reliable, or more capable?</td><td>pass@1 and pass@k<sup class="cite">[<a href="#ref-1">1</a>]</sup> against the base model (<a href="18-teaching-or-sharpening.html">post 18</a>)</td></tr>
+</tbody></table></div>
+
+<h2>Error bars on a pass rate</h2>
+<p>A pass rate measured on \(n\) tasks is an estimate, and it deserves an error bar.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Its standard error is</p>
+<div class="eq">$$\text{SE} = \sqrt{\frac{p\,(1-p)}{n}}$$</div>
+<p>and a 95% interval is roughly two standard errors either side. For the difference between two models measured on separate samples, the variances add.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>On 200 held-out tasks the base model passes 40% and the tuned model 46%. Six points better.</p>
+<p>Standard errors: \(\sqrt{0.40 \times 0.60/200} = 3.5\) points and \(\sqrt{0.46 \times 0.54/200} = 3.5\) points. For the difference: \(\sqrt{3.5^2 + 3.5^2} = 4.9\) points.</p>
+<p>The gain is \(6/4.9 = 1.2\) standard errors. A gap that size appears by chance often. It would need to be about 2 to be convincing.</p>
+<p>On 1,000 tasks the same six points have a standard error of 2.2 and stand at 2.7. The result did not change. The evidence did.</p></div>
+
+<div data-widget="evalci"></div>
+
+<h2>Pair the comparison</h2>
+<p>Both models are usually run on the same tasks. That allows a sharper test, because most tasks are passed by both or failed by both and say nothing about the difference. Count only the tasks that flipped: \(b\) that the tuned model newly passes and \(c\) that it newly fails. This is McNemar's test.<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<div class="eq">$$z = \frac{b - c}{\sqrt{b + c}}$$</div>
+
+<div class="note example"><b>Worked example</b>
+<p>Of 200 tasks, 22 flip from fail to pass and 10 flip from pass to fail. The net gain is 12 tasks, the same six points as before.</p>
+<p>\(z = (22 - 10)/\sqrt{32} = 2.1\). The same gain on the same number of tasks is now distinguishable from noise.</p>
+<p>The 10 tasks that got worse deserve reading. An average hides them.</p></div>
+<p>Sampling adds a second source of noise. At a temperature above zero, the same model on the same task can pass one time and fail the next. Run each task several times, or fix the seeds, and say which you did.</p>
+<h2>Two sources of noise</h2>
+<p>A benchmark score mixes two kinds of luck. Write \(s_{ij}\) for whether sample \(j\) on task \(i\) passed, with \(n\) tasks and \(K\) samples per task. The score is the mean of the grid, \(\hat{p} = \frac{1}{nK}\sum_{i}\sum_{j} s_{ij}\), and each task has its own true pass rate \(p_i\).</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 330" role="img" aria-label="A grid of six tasks by eight samples, each cell a pass or a fail. Each row has its own pass rate, from 8 of 8 down to 0 of 8. One column, marked, is a single run with one sample per task. Labels say that the spread between rows shrinks only with more tasks and the noise within a row shrinks with more samples."><g filter="url(#pw-ink)"><rect class="b thin" x="99" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="135" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="171" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="207" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="243" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="279" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="315" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="351" y="53" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="99" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="135" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="171" y="85" width="30" height="26" rx="3"/><rect class="b thin" x="207" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="243" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="279" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="315" y="85" width="30" height="26" rx="3"/><rect class="b thin" x="351" y="85" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="99" y="117" width="30" height="26" rx="3"/><rect class="b thin" x="135" y="117" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="171" y="117" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="207" y="117" width="30" height="26" rx="3"/><rect class="b thin" x="243" y="117" width="30" height="26" rx="3"/><rect class="b thin" x="279" y="117" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="315" y="117" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="351" y="117" width="30" height="26" rx="3"/><rect class="b thin" x="99" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="135" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="171" y="149" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="207" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="243" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="279" y="149" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="315" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="351" y="149" width="30" height="26" rx="3"/><rect class="b thin" x="99" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="135" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="171" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="207" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="243" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="279" y="181" width="30" height="26" rx="3" style="fill:var(--sage)"/><rect class="b thin" x="315" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="351" y="181" width="30" height="26" rx="3"/><rect class="b thin" x="99" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="135" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="171" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="207" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="243" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="279" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="315" y="213" width="30" height="26" rx="3"/><rect class="b thin" x="351" y="213" width="30" height="26" rx="3"/><rect class="b dash" x="167" y="44" width="38" height="204" rx="5"/><rect class="b ochre " x="472" y="50" width="230" height="70" rx="8"/><rect class="b indigo " x="472" y="166" width="230" height="70" rx="8"/></g><g><text x="240" y="34.5" text-anchor="middle" class="s">K = 8 samples per task</text><text x="84" y="70.5" text-anchor="end" class="s">task 1</text><text x="420" y="70.5" text-anchor="middle" class="m">p = 8/8</text><text x="84" y="102.5" text-anchor="end" class="s">task 2</text><text x="420" y="102.5" text-anchor="middle" class="m">p = 6/8</text><text x="84" y="134.5" text-anchor="end" class="s">task 3</text><text x="420" y="134.5" text-anchor="middle" class="m">p = 4/8</text><text x="84" y="166.5" text-anchor="end" class="s">task 4</text><text x="420" y="166.5" text-anchor="middle" class="m">p = 2/8</text><text x="84" y="198.5" text-anchor="end" class="s">task 5</text><text x="420" y="198.5" text-anchor="middle" class="m">p = 1/8</text><text x="84" y="230.5" text-anchor="end" class="s">task 6</text><text x="420" y="230.5" text-anchor="middle" class="m">p = 0/8</text><text x="186.0" y="272.5" text-anchor="middle" class="s">one run:</text><text x="186.0" y="288.5" text-anchor="middle" class="s">a column</text><text x="587.0" y="81.5" text-anchor="middle">between tasks</text><text x="587.0" y="100.5" text-anchor="middle" class="s">rows differ: Var(p) / n</text><text x="587" y="142.5" text-anchor="middle" class="s">only more tasks shrink it</text><text x="587.0" y="197.5" text-anchor="middle">within a task</text><text x="587.0" y="216.5" text-anchor="middle" class="s">sampling luck: p(1 − p) / (nK)</text><text x="587" y="258.5" text-anchor="middle" class="s">more samples shrink it</text><text x="587" y="296.5" text-anchor="middle" class="s">filled: pass · empty: fail</text><text x="587" y="316.5" text-anchor="middle" class="h">toy pattern</text></g></svg><figcaption>one benchmark run as a grid of tasks by samples: two sources of noise, and only one of them shrinks with more samples</figcaption></figure>
+<p>The variance of the score splits into two terms:</p>
+<div class="eq">$$\mathrm{Var}(\hat{p}) = \frac{1}{n}\Big( \mathrm{Var}_i(p_i) + \frac{1}{K}\,\overline{p_i(1-p_i)} \Big)$$</div>
+<p>The first term is which tasks the benchmark happens to contain. Only more tasks shrink it. The second is sampling luck within each task. More samples per task shrink it. Evaluating the same checkpoint twice changes only the second term, so that is the run-to-run spread you see between seeds. Treating a benchmark as a sample of questions from a larger population, and planning the number of questions and samples from these formulas, is the approach set out by Miller.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<div class="note example"><b>Worked example, toy numbers: a 30-task benchmark</b>
+<p>A benchmark the size of AIME has 30 tasks, so one task is worth 3.3 points. Suppose the model's per-task pass rates average 0.4 with a variance of 0.09 across tasks. Then the mean of \(p_i(1-p_i)\) is \(0.4 - (0.09 + 0.4^2) = 0.15\).</p>
+<p>One sample per task: \(\mathrm{SE} = \sqrt{(0.09 + 0.15)/30} = \sqrt{0.008} = 0.089\), about 9 points. The run-to-run spread alone is \(\sqrt{0.15/30} = 0.071\), 7 points. Two seeds of the same checkpoint can differ by ten points without anything having changed.</p>
+<p>Sixteen samples per task: \(\mathrm{SE} = \sqrt{(0.09 + 0.15/16)/30} = 0.058\), about 6 points, and the run-to-run spread falls to \(\sqrt{0.15/480} = 0.018\), under 2 points. More samples removed most of the seed noise. They cannot remove the 5.5 points that come from having only 30 tasks.</p></div>
+<p>These toy figures match what was measured. On AIME'24, Hochlehnert and colleagues found the standard deviation of pass@1 across random seeds ranged from 5 to 15 percentage points, and that one question shifts pass@1 by 2.5 to 3.3 points. They recommend at least 30 seeds for benchmarks that small.<sup class="cite">[<a href="#ref-4">4</a>]</sup> Report pass@1 as the average over many samples per task, sometimes written avg@K, with its standard error, and say how many samples it averages.</p>
+
+<h2>pass@k without bias</h2>
+<p>pass@k is the chance that at least one of \(k\) samples is correct (<a href="18-teaching-or-sharpening.html">post 18</a>). The obvious estimate takes the measured pass rate \(\hat{p} = c/n\) from \(n\) samples, \(c\) of them correct, and computes \(1 - (1 - \hat{p})^k\). It is biased. The Codex paper showed that it consistently underestimates, and that the gap does not fully close even with more than five times as many samples as \(k\).<sup class="cite">[<a href="#ref-1">1</a>]</sup> The unbiased estimator draws the \(k\) samples without replacement from the \(n\) you have:</p>
+<div class="eq">$$\text{pass@}k = \frac{1}{\#\text{tasks}}\sum_{\text{tasks}} \left( 1 - \frac{\binom{n-c}{k}}{\binom{n}{k}} \right)$$</div>
+<p>The fraction is the probability that \(k\) samples drawn from the \(n\) are all wrong. The Codex paper used \(n = 200\) and \(k\) up to 100. A sister measure matters for agents. <strong>pass^k</strong> is the chance that all \(k\) attempts succeed, a measure of reliability, and its unbiased estimate is \(\binom{c}{k}/\binom{n}{k}\).<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<div class="note example"><b>Worked example</b>
+<p>Ten samples, two correct, \(k = 5\). Unbiased: \(\binom{8}{5}/\binom{10}{5} = 56/252 = 0.222\), so pass@5 is 0.778. Naive: \(1 - 0.8^5 = 1 - 0.328 = 0.672\). The naive estimate is ten points low.</p>
+<p>pass^5 with two correct out of ten is 0: no draw of five can be all correct. With eight correct it is \(\binom{8}{5}/\binom{10}{5} = 0.222\), well below what the pass rate 0.8 would suggest, \(0.8^5 = 0.328\).</p></div>
+<p>Two rules follow. Compute pass@k from at least \(k\) samples per task with the formula above, never from the pass@1 number. And to put an interval on it, sample more: the variance of a \(k\)-attempt score can be estimated without bias only when there are at least \(2k\) samples per task.<sup class="cite">[<a href="#ref-6">6</a>]</sup></p>
+
+<h2>Contamination: the test was in the training data</h2>
+<p><strong>Contamination</strong> means benchmark questions, or their answers, were in the data the model was trained on. The model then scores by recall. RL makes this harder to see, because RL can surface what pretraining stored without teaching anything new.</p>
+<p>The clearest case came in 2025. RLVR with randomly assigned rewards raised Qwen2.5-Math-7B on MATH-500 by 21.4 points, close to the 29.1 points from true rewards. The same spurious rewards often failed to help Llama3 or OLMo2.<sup class="cite">[<a href="#ref-7">7</a>]</sup> A follow-up noted that such gains were seen mostly for Qwen2.5 on MATH-500, AMC and AIME, and found that Qwen2.5's pretraining left it susceptible to contamination on widely used benchmarks. On RandomCalculation, freshly generated arithmetic problems that cannot have leaked, only accurate rewards gave steady improvements; random or wrong rewards did not.<sup class="cite">[<a href="#ref-8">8</a>]</sup> So a method that helps one model family on one public benchmark has not yet shown that it teaches.</p>
+<p>Contamination can also enter during RL itself, if benchmark items slip into the training prompts. Detection methods built for pretraining are close to random guessing for that case. One 2025 method instead looks for the narrow, low-entropy answers that RL leaves on the prompts it trained on.<sup class="cite">[<a href="#ref-9">9</a>]</sup> For agents there is a third route: an agent that searches the web during evaluation can find the benchmark, or its answers. One study found this widespread across six public benchmarks, inflating scores by up to 4%.<sup class="cite">[<a href="#ref-10">10</a>]</sup></p>
+<p>The defences are cheap. Test more than one model family. Prefer problems published after the model's training cutoff, or generated fresh. Probe with partial prompts: give the model the first part of a benchmark question and see whether it can continue it word for word.<sup class="cite">[<a href="#ref-11">11</a>]</sup> For agents, block the benchmark's sources in the search tool and log the trajectories.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 270" role="img" aria-label="An evaluation pipeline in seven boxes: held-out tasks, fixed decoding, K samples per task, a strict checker, then estimates, a paired test and the report. Red labels above the first four mark where contamination, budget mismatch, seed noise and a lenient parser enter."><g filter="url(#pw-ink)"><rect class="b paper " x="18" y="54" width="152" height="60" rx="8"/><rect class="b paper " x="194" y="54" width="152" height="60" rx="8"/><path class="a" d="M173 84 L190 84" marker-end="url(#dg-arrow)"/><rect class="b paper " x="370" y="54" width="152" height="60" rx="8"/><path class="a" d="M349 84 L366 84" marker-end="url(#dg-arrow)"/><rect class="b paper " x="546" y="54" width="152" height="60" rx="8"/><path class="a" d="M525 84 L542 84" marker-end="url(#dg-arrow)"/><rect class="b sage " x="194" y="176" width="152" height="60" rx="8"/><rect class="b sage " x="370" y="176" width="152" height="60" rx="8"/><path class="a" d="M349 206 L366 206" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="546" y="176" width="152" height="60" rx="8"/><path class="a" d="M525 206 L542 206" marker-end="url(#dg-arrow)"/><path class="a" d="M622.0 116 L622.0 148 L172 148 L172 206 L190 206" marker-end="url(#dg-arrow)"/></g><g><text x="94.0" y="40.5" text-anchor="middle" class="h">contamination</text><text x="94.0" y="80.5" text-anchor="middle">held-out tasks</text><text x="94.0" y="99.5" text-anchor="middle" class="s">clean, after the cutoff</text><text x="270.0" y="40.5" text-anchor="middle" class="h">budget mismatch</text><text x="270.0" y="80.5" text-anchor="middle">fixed decoding</text><text x="270.0" y="99.5" text-anchor="middle" class="s">template, max tokens</text><text x="446.0" y="40.5" text-anchor="middle" class="h">seed noise</text><text x="446.0" y="80.5" text-anchor="middle">K samples per task</text><text x="446.0" y="99.5" text-anchor="middle" class="s">several seeds</text><text x="622.0" y="40.5" text-anchor="middle" class="h">lenient parser</text><text x="622.0" y="80.5" text-anchor="middle">strict checker</text><text x="622.0" y="99.5" text-anchor="middle" class="s">one parser for all models</text><text x="270.0" y="202.5" text-anchor="middle">estimates</text><text x="270.0" y="221.5" text-anchor="middle" class="s">pass@1 ± SE, pass@k</text><text x="446.0" y="202.5" text-anchor="middle">paired test</text><text x="446.0" y="221.5" text-anchor="middle" class="s">flips both ways</text><text x="622.0" y="202.5" text-anchor="middle">report</text><text x="622.0" y="221.5" text-anchor="middle" class="s">and what was matched</text><text x="18" y="200.5" text-anchor="start" class="s">same tasks and</text><text x="18" y="216.5" text-anchor="start" class="s">settings for base</text><text x="18" y="232.5" text-anchor="start" class="s">and tuned model</text></g></svg><figcaption>the evaluation pipeline, and where each common pitfall enters it</figcaption></figure>
+<p>The figure puts the pieces together. The pitfalls in red enter before any statistics are computed, which is why no amount of statistics afterwards can repair them. The same harness matters too: in the AIME'24 study, scores moved by up to 8% across hardware, framework differences were usually 1 to 2 points, and shortening the token limit hurt long problems.<sup class="cite">[<a href="#ref-4">4</a>]</sup> Run the base and the tuned model through exactly the same harness, and publish its settings.</p>
+
+
+<h2>Evaluate it the way it will be used</h2>
+<ul>
+<li><strong>Equal budgets.</strong> Compare models at the same token limit and decoding settings. A tuned model allowed four times the reasoning tokens will look better for that reason alone (<a href="15-thinking-budgets.html">post 15</a>).</li>
+<li><strong>Clean held-out data.</strong> Held-out tasks must not be near-copies of training tasks: no shared templates, no shared answers. For agents, use environments the policy never trained in.</li>
+<li><strong>Outside the domain.</strong> <a href="19-reward-ladder.html">Post 19</a> quoted a dense reward that raised in-domain success and cut accuracy on a separate QA benchmark by five points. Only an out-of-domain check shows that.</li>
+<li><strong>Reach as well as reliability.</strong> If pass@1 rose and pass@k fell, the model was sharpened and lost variety.<sup class="cite">[<a href="#ref-12">12</a>]</sup> That matters for the next round of training.</li>
+</ul>
+
+<h2>A minimum report</h2>
+<ol>
+<li>Held-out pass@1 for the base and the tuned model, on the same tasks, with intervals.</li>
+<li>The paired count: how many tasks flipped each way.</li>
+<li>pass@k for both.</li>
+<li>At least two benchmarks from outside the training domain.</li>
+<li>The violation rate on the constraint set.</li>
+<li>Mean tokens per answer.</li>
+<li>Twenty rollouts read by a person: ten that newly pass and ten that newly fail.</li>
+</ol>
+
+<h2>In code</h2>
+<p>The script samples 16 answers to each of ten arithmetic questions from SmolLM2-135M. First it scores the same outputs with three answer extractors. Then, with the last-number rule, it computes pass@k with the unbiased estimator, the naive one and pass^k. Last, it treats each of the 16 columns as a separate single-sample run, the way a seed would, and compares the spread of their pass@1 with the formula above.</p>
+<pre class="code"><code><span class="c"># pass@k from n samples per task: the parser, the unbiased estimator, and seed noise.</span>
+<span class="k">import</span> re, torch
+<span class="k">from</span> math <span class="k">import</span> comb
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+tasks = [(<span class="s">"3 + 4"</span>, 7), (<span class="s">"8 + 5"</span>, 13), (<span class="s">"9 + 6"</span>, 15), (<span class="s">"6 * 7"</span>, 42), (<span class="s">"12 + 19"</span>, 31),
+         (<span class="s">"25 + 25"</span>, 50), (<span class="s">"14 * 3"</span>, 42), (<span class="s">"100 - 37"</span>, 63), (<span class="s">"38 * 71"</span>, 2698),
+         (<span class="s">"17 * 23"</span>, 391)]
+n = 16                                         <span class="c"># samples per task</span>
+tok.padding_side = <span class="s">"left"</span>
+msgs = [[{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">f"</span><span class="s">What is </span>{q}<span class="s">? Reply with the number only.</span><span class="s">"</span>}]
+        <span class="k">for</span> q, _ <span class="k">in</span> tasks]
+b = tok(tok.apply_chat_template(msgs, tokenize=<span class="k">False</span>, add_generation_prompt=<span class="k">True</span>),
+        return_tensors=<span class="s">"pt"</span>, padding=<span class="k">True</span>)
+<span class="k">with</span> torch.no_grad():
+    out = model.generate(b.input_ids.repeat_interleave(n, 0), do_sample=<span class="k">True</span>, top_k=0,
+                         attention_mask=b.attention_mask.repeat_interleave(n, 0),
+                         max_new_tokens=12, pad_token_id=tok.pad_token_id)
+text = tok.batch_decode(out[:, b.input_ids.shape[1]:], skip_special_tokens=<span class="k">True</span>)
+ans = [a <span class="k">for</span> _, a <span class="k">in</span> tasks <span class="k">for</span> _ <span class="k">in</span> range(n)]
+parsers = {<span class="s">"first number"</span>: <span class="k">lambda</span> nums, a: nums[:1] == [a],
+           <span class="s">"any number"</span>: <span class="k">lambda</span> nums, a: a <span class="k">in</span> nums,
+           <span class="s">"last number"</span>: <span class="k">lambda</span> nums, a: nums[-1:] == [a]}      <span class="c"># the one used below</span>
+<span class="k">for</span> pname, rule <span class="k">in</span> parsers.items():            <span class="c"># same outputs, three answer extractors</span>
+    hits = [rule([int(x) <span class="k">for</span> x <span class="k">in</span> re.findall(<span class="s">r"\d+"</span>, t)], a) <span class="k">for</span> t, a <span class="k">in</span> zip(text, ans)]
+    print(<span class="s">f"</span><span class="s">pass@1 with the </span>{pname:<span class="s">12s</span>}<span class="s"> rule: </span>{sum(hits) / len(hits):<span class="s">.3f</span>}<span class="s">"</span>)
+ok = torch.tensor(hits).view(len(tasks), n)    <span class="c"># tasks x samples, last-number rule</span>
+c = ok.sum(1).tolist()
+print(<span class="s">"correct out of"</span>, n, <span class="s">"per task:"</span>, c)
+<span class="k">for</span> k <span class="k">in</span> (1, 4, 8, 16):
+    unbiased = sum(1 - comb(n - ci, k) / comb(n, k) <span class="k">for</span> ci <span class="k">in</span> c) / len(c)
+    naive = sum(1 - (1 - ci / n) ** k <span class="k">for</span> ci <span class="k">in</span> c) / len(c)
+    allk = sum(comb(ci, k) / comb(n, k) <span class="k">for</span> ci <span class="k">in</span> c) / len(c)
+    print(<span class="s">f"</span><span class="s">k=</span>{k:<span class="s">2d</span>}<span class="s">  pass@k </span>{unbiased:<span class="s">.3f</span>}<span class="s">  naive </span>{naive:<span class="s">.3f</span>}<span class="s">  pass^k </span>{allk:<span class="s">.3f</span>}<span class="s">"</span>)
+runs = ok.float().mean(0)                      <span class="c"># each column: a run, one sample per task</span>
+p = ok.float().mean(1)                         <span class="c"># each task's own pass rate</span>
+sd = ((p * (1 - p)).mean() / len(p)).sqrt()    <span class="c"># predicted run-to-run SD</span>
+print(<span class="s">f"</span><span class="s">16 single-sample runs: pass@1 from </span>{runs.min():<span class="s">.2f</span>}<span class="s"> to </span>{runs.max():<span class="s">.2f</span>}<span class="s">,</span><span class="s">"</span>
+      <span class="s">f"</span><span class="s"> SD </span>{runs.std():<span class="s">.3f</span>}<span class="s">; predicted </span>{sd:<span class="s">.3f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>pass@1 with the first number rule: 0.006
+pass@1 with the any number   rule: 0.231
+pass@1 with the last number  rule: 0.231
+correct out of 16 per task: [5, 6, 10, 7, 2, 3, 4, 0, 0, 0]
+k= 1  pass@k 0.231  naive 0.231  pass^k 0.231
+k= 4  pass@k 0.541  naive 0.517  pass^k 0.015
+k= 8  pass@k 0.661  naive 0.628  pass^k 0.000
+k=16  pass@k 0.700  naive 0.683  pass^k 0.000
+16 single-sample runs: pass@1 from 0.00 to 0.40, SD 0.125; predicted 0.117</code></pre>
+<p>The extractor alone moves pass@1 from 0.6% to 23.1%. The model often restates the question before it answers, so a rule that reads the first number scores an operand, not the answer. Nothing about the model changed between those lines. Whatever rule you choose, use the same one for every model you compare, and read a sample of what it rejects (<a href="11-rlvr.html">post 11</a>).</p>
+<p>The naive pass@k is low at every \(k &gt; 1\): 0.517 against 0.541 at \(k = 4\). At \(k = n = 16\) the unbiased value, 0.700, is simply the share of tasks solved at least once, 7 of 10. pass^k collapses to 0.015 at \(k = 4\): the model can reach seven of the ten answers, but it cannot be trusted to give any of them four times in a row.</p>
+<p>The 16 single-sample runs range from 0.00 to 0.40. Their standard deviation, 0.125, is close to the 0.117 the formula predicts from the per-task pass rates. With ten tasks, one task is ten points, and two seeds of the same model can disagree by forty.</p>
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Many reported gains were smaller than claimed.</strong> A careful 2025 re-evaluation found mathematical reasoning benchmarks highly sensitive to decoding settings, seeds, prompt format and even hardware. Under a standardised protocol most RL methods gave only modest improvements, far below the claims, and were prone to overfitting small benchmarks such as AIME'24.<sup class="cite">[<a href="#ref-4">4</a>]</sup> A position paper later that year named three confounds behind inflated RLVR results: a larger token budget than the baseline had, tuned models answering confidently where they used to abstain, and contamination. With budgets, prompts and dataset versions matched, several widely cited gaps shrank substantially or vanished.<sup class="cite">[<a href="#ref-11">11</a>]</sup> Its proposed minimum standard is close to the report above: budget-matched curves with variance, calibration and abstention tracking, a stress test for any LLM judge, and an explicit contamination screen.</p>
+<p><strong>Spurious rewards, and what they really showed.</strong> The authors who found that random rewards help Qwen models explained it by a bias in GRPO's clipping that amplifies behaviours learned in pretraining, such as reasoning in code without running it.<sup class="cite">[<a href="#ref-7">7</a>]</sup> The contamination study points to a second cause, recall of contaminated benchmarks, and shows that on clean problems only accurate rewards help.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Both agree on the practical rule: validate on more than one model family and on data that cannot have leaked.</p>
+<p><strong>Better statistics for pass@k.</strong> Two late-2026 papers give finite-sample uncertainty for pass@k and pass^k, one by separating task heterogeneity from execution noise<sup class="cite">[<a href="#ref-5">5</a>]</sup>, the other with intervals for the difference between two models. On 1,060 maths questions with 128 attempts per model, the second found the lower bounds for the gap positive at budgets 1 to 10 under independent runs, and neither of its bands established a loss at larger budgets.<sup class="cite">[<a href="#ref-6">6</a>]</sup> In that comparison one model's lead was clear at small budgets, and no reversal could be shown at large ones. The claim that base models beat their RL versions at large \(k\) (<a href="18-teaching-or-sharpening.html">post 18</a>) should pass the same test.<sup class="cite">[<a href="#ref-12">12</a>]</sup> A crossover read off two curves is not a result until it has an interval.</p>
+<p><strong>Agents leak in new ways.</strong> Search-time contamination is now measured, and isolated sandboxes, transparent search trajectories and controlled benchmark access are the recommended defences.<sup class="cite">[<a href="#ref-10">10</a>]</sup></p>
+<div class="note insight"><b>Insight</b>
+<p>A training curve is a claim made by the party being tested. An evaluation is worth having only to the degree that the policy could not influence it: different tasks, a different checker, and numbers with error bars that would have looked different had the run failed.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Evaluate on tasks and a checker the policy never trained against.</li>
+<li>Report intervals. Pair the comparison and count the flips.</li>
+<li>Check what was lost: other domains, constraints, variety and tokens.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>A pass rate of 50% is measured on 400 tasks. What is its standard error?</span></summary><div class="ans"><p>\(\sqrt{0.5 \times 0.5/400} = 2.5\) points, so the 95% interval is about 45% to 55%.</p></div></details><details><summary><span>In a paired comparison, 15 tasks flip from fail to pass and 5 flip from pass to fail. Is the gain distinguishable from noise?</span></summary><div class="ans"><p>\(z = (15 - 5)/\sqrt{20} = 2.2\). Yes, it is above 2.</p></div></details><details><summary><span>The tuned model was evaluated with a limit of 8,000 reasoning tokens and the base model with 2,000. What is wrong with the comparison?</span></summary><div class="ans"><p>Part of the gain may come from the larger budget alone. Compare both at the same limit.</p></div></details><details><summary><span>You have 8 samples for a task and 2 are correct. Estimate pass@4 with the unbiased formula and with \(1 - (1 - \hat{p})^4\). What is pass^4?</span></summary><div class="ans"><p>Unbiased: \(1 - \binom{6}{4}/\binom{8}{4} = 1 - 15/70 = 0.786\). Naive: \(1 - 0.75^4 = 1 - 0.316 = 0.684\), ten points low. pass^4 is \(\binom{2}{4}/\binom{8}{4} = 0\): no draw of four can be all correct.</p></div></details><details><summary><span>A benchmark has 30 tasks and the mean of \(p_i(1-p_i)\) over them is 0.2. How far apart can two single-sample runs of the same checkpoint be, and what does averaging 16 samples per task do?</span></summary><div class="ans"><p>The run-to-run standard deviation is \(\sqrt{0.2/30} = 0.082\), 8.2 points. The difference between two runs has standard deviation \(\sqrt{2} \times 8.2 = 11.5\) points, so gaps of ten points between identical models are routine. With 16 samples per task it is \(\sqrt{0.2/480} = 0.020\), 2 points. The spread from which tasks happen to be in the benchmark is unchanged; only more tasks reduce that.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Mark Chen, Jerry Tworek, Heewoo Jun, et al. (2021). <a href="https://arxiv.org/abs/2107.03374">Evaluating Large Language Models Trained on Code</a>. arXiv:2107.03374.</li><li id="ref-2">Evan Miller (2024). <a href="https://arxiv.org/abs/2411.00640">Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations</a>. arXiv:2411.00640.</li><li id="ref-3">Quinn McNemar (1947). <a href="https://doi.org/10.1007/BF02295996">Note on the sampling error of the difference between correlated proportions or percentages</a>. Psychometrika, 12(2), 153&ndash;157.</li><li id="ref-4">Andreas Hochlehnert, Hardik Bhatnagar, Vishaal Udandarao, Samuel Albanie, Ameya Prabhu and Matthias Bethge (2025). <a href="https://arxiv.org/abs/2504.07086">A Sober Look at Progress in Language Model Reasoning: Pitfalls and Paths to Reproducibility</a>. arXiv:2504.07086.</li><li id="ref-5">Mirco Milletarì and Tuhin Kundu (2026). <a href="https://arxiv.org/abs/2611.19614">A Hierarchical Statistical Framework for Evaluating Agent Reliability</a>. arXiv:2611.19614.</li><li id="ref-6">Yen-hsuan Tseng (2026). <a href="https://arxiv.org/abs/2612.28138">Finite-Sample Inference for Pass@k Differences on Fixed Language Model Benchmarks</a>. arXiv:2612.28138.</li><li id="ref-7">Rulin Shao, Shuyue Stella Li, Rui Xin, et al. (2025). <a href="https://arxiv.org/abs/2506.10947">Spurious Rewards: Rethinking Training Signals in RLVR</a>. arXiv:2506.10947.</li><li id="ref-8">Mingqi Wu, Zhihao Zhang, Qiaole Dong, et al. (2025). <a href="https://arxiv.org/abs/2507.10532">Reasoning or Memorization? Unreliable Results of Reinforcement Learning Due to Data Contamination</a>. arXiv:2507.10532.</li><li id="ref-9">Yongding Tao, Tian Wang, Yihong Dong, et al. (2025). <a href="https://arxiv.org/abs/2510.09259">Detecting Data Contamination from Reinforcement Learning Post-training for Large Language Models</a>. arXiv:2510.09259.</li><li id="ref-10">Yongjie Wang, Xinyue Zhang, Kunhong Yao, et al. (2026). <a href="https://arxiv.org/abs/2606.05241">Search-Time Contamination in Deep Research Agents: Measuring Performance Inflation in Public Benchmark Evaluation</a>. arXiv:2606.05241.</li><li id="ref-11">Fang Wu, Aaron Tu, Weihao Xuan, et al. (2025). <a href="https://arxiv.org/abs/2509.21882">Position: The Hidden Costs and Measurement Gaps of Reinforcement Learning with Verifiable Rewards</a>. arXiv:2509.21882.</li><li id="ref-12">Yang Yue, Zhiqi Chen, Rui Lu, et al. (2025). <a href="https://arxiv.org/abs/2504.13837">Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?</a>. arXiv:2504.13837.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="28-dashboard.html"><small>&larr; Previous</small>What to watch during a run</a><a class="next" href="30-playbook.html"><small>Next &rarr;</small>The playbook and the open questions</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

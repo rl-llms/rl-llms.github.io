@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The policy gradient, from scratch | Field notes on RL for LLMs</title>
+<meta name="description" content="Sample, score, and raise the probability of what worked. The one equation everything else decorates.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 1 &middot; Foundations</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html" class="here" aria-current="page"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 1 &middot; Post 3 of 30</div><h1>The policy gradient, from scratch</h1><p class="lede">Sample, score, and raise the probability of what worked. The one equation everything else decorates.</p><div class="meta"><span>10 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="03-policy-gradient" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot on a slope follows an arrow uphill"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="250" cy="170" rx="170" ry="70" transform="rotate(-14 250 170)"/><ellipse class="wash w-ochre" cx="390" cy="80" rx="50" ry="40" transform="rotate(0 390 80)"/></g><g filter="url(#pw-ink)"><path class="ink" d="M30 232 Q220 220 440 70"/><g transform="translate(210 176) rotate(0) scale(0.95)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M250 150 L330 104 M321.0 104.6 L330 104 L324.9 111.4"/><circle class="inkfill" cx="70" cy="226" r="3"/><circle class="inkfill" cx="104" cy="220" r="3"/><circle class="inkfill" cx="138" cy="210" r="3"/><circle class="inkfill" cx="170" cy="198" r="3"/><text x="350" y="96" text-anchor="middle" class="">more reward</text><path class="ink" d="M440 70 L440 34 L462 41 L440 49"/></g></svg></div><figcaption>feel which way is up, take a step</figcaption></figure><h2>The whole idea in one sentence</h2>
+<p>Sample some answers, score them, and make the good ones more likely. The policy gradient theorem<sup class="cite">[<a href="#ref-1">1</a>]</sup> says that this obvious procedure is, on average, exactly gradient ascent on expected reward.</p>
+
+<h2>Why it is not obvious</h2>
+<p>We want to maximise the expected reward of answers sampled from the model:</p>
+<div class="eq">$$J(\theta) = \mathbb{E}_{y \sim \pi_\theta}\big[R(y)\big] = \sum_y \pi_\theta(y)\, R(y)$$</div>
+<p>The trouble is that the reward function is a black box. A unit test cannot be differentiated. A human preference certainly cannot. The only place \(\theta\) appears is in the sampling distribution, so that is where the gradient has to come from.</p>
+
+<h2>The log-derivative trick</h2>
+<p>Differentiate the sum, then use the identity \(\nabla \pi = \pi\, \nabla \log \pi\) to turn it back into an expectation:</p>
+<div class="eq">$$\begin{aligned}\nabla_\theta J &amp;= \sum_y \nabla_\theta \pi_\theta(y)\, R(y) \\ &amp;= \sum_y \pi_\theta(y)\, \nabla_\theta \log \pi_\theta(y)\, R(y) \\ &amp;= \mathbb{E}_{y\sim\pi_\theta}\big[R(y)\, \nabla_\theta \log \pi_\theta(y)\big]\end{aligned}$$</div>
+<p>An expectation over the model's own samples is something we can estimate. Draw \(N\) answers and average:</p>
+<div class="eq">$$\nabla_\theta J \;\approx\; \frac{1}{N}\sum_{i=1}^{N} R(y_i)\, \nabla_\theta \log \pi_\theta(y_i)$$</div>
+<p>This estimator is called REINFORCE.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Notice that \(R\) is never differentiated. It only appears as a number multiplying each sample's gradient.</p>
+<p>Outside RL the same estimator is called the <strong>score-function</strong> or likelihood-ratio estimator, one of three families of Monte Carlo gradient estimators in statistics and machine learning.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Its strength is the one that matters here: it asks nothing of the function being averaged except its value. The best-known alternative, the reparameterisation trick of variational autoencoders, has to differentiate that function, which a unit test does not allow.</p>
+
+
+<div class="note insight"><b>Insight</b>
+<p>\(\nabla_\theta \log \pi_\theta(y)\) is the gradient of the ordinary SFT loss with \(y\) as the target. So a policy gradient step is a supervised fine-tuning step on the model's own outputs, with each output weighted by its reward. RL for LLMs is weighted self-imitation.</p></div>
+<h2>From a whole response to its tokens</h2>
+<p>The derivation treated a response \(y\) as one indivisible action. The model writes it one token at a time, and its log-probability is a sum over those tokens (<a href="02-llm-as-policy.html">post 02</a>). Differentiate the sum term by term:</p>
+<div class="eq">$$\nabla_\theta \log \pi_\theta(y \mid x) \;=\; \sum_{t=1}^{|y|} \nabla_\theta \log \pi_\theta\big(y_t \mid x,\, y_{&lt;t}\big)$$</div>
+<p>One response contributes \(|y|\) gradients, each the gradient of an ordinary next-token loss, and every one of them is multiplied by the same reward \(R(y)\). A correct answer pushes up every token in it: the decisive step, the filler and the lucky guess alike. Longer responses also contribute more terms, so with this sum they carry more weight in the update, a point <a href="14-length-bias.html">post 14</a> returns to.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 318" role="img" aria-label="A response of seven tokens. Each token gives its own gradient of a log-probability. The seven gradients are summed into the gradient of the whole response, and that sum is multiplied by one number, the reward of the response."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="30" width="100" height="40" rx="8"/><rect class="b paper mono" x="140" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="140" y="106" width="68" height="44" rx="8"/><path class="a" d="M174 70 L174 106" marker-end="url(#dg-arrow)"/><path class="a" d="M174 150 L174 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="220" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="220" y="106" width="68" height="44" rx="8"/><path class="a" d="M254 70 L254 106" marker-end="url(#dg-arrow)"/><path class="a" d="M254 150 L254 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="300" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="300" y="106" width="68" height="44" rx="8"/><path class="a" d="M334 70 L334 106" marker-end="url(#dg-arrow)"/><path class="a" d="M334 150 L334 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="380" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="380" y="106" width="68" height="44" rx="8"/><path class="a" d="M414 70 L414 106" marker-end="url(#dg-arrow)"/><path class="a" d="M414 150 L414 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="460" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="460" y="106" width="68" height="44" rx="8"/><path class="a" d="M494 70 L494 106" marker-end="url(#dg-arrow)"/><path class="a" d="M494 150 L494 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="540" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="540" y="106" width="68" height="44" rx="8"/><path class="a" d="M574 70 L574 106" marker-end="url(#dg-arrow)"/><path class="a" d="M574 150 L574 182" marker-end="url(#dg-arrow)"/><rect class="b paper mono" x="620" y="30" width="68" height="40" rx="8"/><rect class="b ochre " x="620" y="106" width="68" height="44" rx="8"/><path class="a" d="M654 70 L654 106" marker-end="url(#dg-arrow)"/><path class="a" d="M654 150 L654 182" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="140" y="182" width="548" height="40" rx="8"/><rect class="b madder " x="500" y="248" width="188" height="44" rx="8"/><rect class="b sage " x="140" y="248" width="316" height="44" rx="8"/><path class="a" d="M298 222 L298 248" marker-end="url(#dg-arrow)"/><path class="a" d="M500 270 L456 270" marker-end="url(#dg-arrow)"/></g><g><text x="70.0" y="54.5" text-anchor="middle">prompt x</text><text x="174.0" y="54.5" text-anchor="middle" class="m">2</text><text x="174.0" y="124.5" text-anchor="middle">∇ log π</text><text x="174.0" y="143.5" text-anchor="middle" class="s">t = 1</text><text x="254.0" y="54.5" text-anchor="middle" class="m">+</text><text x="254.0" y="124.5" text-anchor="middle">∇ log π</text><text x="254.0" y="143.5" text-anchor="middle" class="s">t = 2</text><text x="334.0" y="54.5" text-anchor="middle" class="m">2</text><text x="334.0" y="124.5" text-anchor="middle">∇ log π</text><text x="334.0" y="143.5" text-anchor="middle" class="s">t = 3</text><text x="414.0" y="54.5" text-anchor="middle" class="m">is</text><text x="414.0" y="124.5" text-anchor="middle">∇ log π</text><text x="414.0" y="143.5" text-anchor="middle" class="s">t = 4</text><text x="494.0" y="54.5" text-anchor="middle" class="m">4</text><text x="494.0" y="124.5" text-anchor="middle">∇ log π</text><text x="494.0" y="143.5" text-anchor="middle" class="s">t = 5</text><text x="574.0" y="54.5" text-anchor="middle" class="m">.</text><text x="574.0" y="124.5" text-anchor="middle">∇ log π</text><text x="574.0" y="143.5" text-anchor="middle" class="s">t = 6</text><text x="654.0" y="54.5" text-anchor="middle" class="m">end</text><text x="654.0" y="124.5" text-anchor="middle">∇ log π</text><text x="654.0" y="143.5" text-anchor="middle" class="s">t = 7</text><text x="70" y="132.5" text-anchor="middle" class="s">per token</text><text x="414.0" y="206.5" text-anchor="middle">sum over tokens: ∇θ log πθ(y | x)</text><text x="70" y="206.5" text-anchor="middle" class="s">per response</text><text x="594.0" y="266.5" text-anchor="middle">R(y) = 1</text><text x="594.0" y="285.5" text-anchor="middle" class="s">one number from the checker</text><text x="298.0" y="266.5" text-anchor="middle">R(y) · ∇θ log πθ(y | x)</text><text x="298.0" y="285.5" text-anchor="middle" class="s">every token gets the same weight</text></g></svg><figcaption>one response, many tokens, one reward: every token in the answer is pushed by the same number</figcaption></figure>
+<p>One refinement is standard in classical RL. An action cannot change rewards that arrived before it, so each action needs to be weighted only by the rewards that come after it, called the reward-to-go.<sup class="cite">[<a href="#ref-4">4</a>]</sup> For a single answer with one reward at the end, every token's reward-to-go is \(R(y)\), and nothing changes. It starts to matter when rewards arrive during an episode (<a href="23-credit-assignment.html">post 23</a>).</p>
+<p>The same step shows why REINFORCE needs no model of the world. For an agent, a trajectory \(\tau\) also contains tool outputs and user replies. Its probability is a product of the policy's terms \(\pi_\theta(a_t \mid s_t)\) and the environment's terms \(P(s_{t+1} \mid s_t, a_t)\). The log turns the product into a sum, and the environment's terms do not depend on \(\theta\):</p>
+<div class="eq">$$\nabla_\theta \log p_\theta(\tau) \;=\; \sum_t \nabla_\theta \log \pi_\theta(a_t \mid s_t) \;+\; \underbrace{\sum_t \nabla_\theta \log P(s_{t+1} \mid s_t, a_t)}_{=\,0}$$</div>
+<p>A compiler, a search engine or a simulated user can stay a black box. Only the policy's own log-probabilities are needed, which is why the trainer leaves tool tokens out of the loss (<a href="22-agentic-rl.html">post 22</a>).</p>
+
+
+<h2>What the gradient looks like for one choice</h2>
+<p>For a softmax over logits \(z\), the gradient of the log-probability of the chosen action \(a\) has a simple form: one-hot minus probabilities.</p>
+<div class="eq">$$\frac{\partial \log \pi(a)}{\partial z_k} = \mathbb{1}[k = a] - \pi(k)$$</div>
+<p>The chosen action's logit goes up. Every other logit goes down in proportion to its current probability. Scale all of that by the reward.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Three candidate answers with probabilities \((0.20,\ 0.50,\ 0.30)\). Only the first is correct. We happen to sample it and get reward 1. Learning rate 0.5.</p>
+<p>Logit changes: \(0.5 \times 1 \times (1 - 0.20) = +0.40\) for the sampled answer, \(0.5 \times (0 - 0.50) = -0.25\) and \(0.5 \times (0 - 0.30) = -0.15\) for the others.</p>
+<p>New logits (starting from the log-probabilities): \(-1.209,\ -0.943,\ -1.354\). After the softmax the probabilities are \((0.315,\ 0.412,\ 0.273)\).</p>
+<p>One lucky sample moved the correct answer from 20% to about 32%. Had we sampled a wrong answer, the reward would have been 0 and nothing would have changed.</p></div>
+<h2>Unbiased, and noisy: the toy in numbers</h2>
+<p>The toy has only three answers, so the exact gradient can be computed and set beside the estimate. The expected reward is \(J = 0.2\). Only the first answer has a reward, so the exact gradient with respect to the logits is its probability times its one-hot-minus-probabilities vector:</p>
+<div class="eq">$$\nabla_z J \;=\; 0.2 \times (1 - 0.2,\ -0.5,\ -0.3) \;=\; (0.16,\ -0.10,\ -0.06)$$</div>
+<p>A single REINFORCE sample gives \((0.8,\ -0.5,\ -0.3)\) with probability 0.2, when the correct answer is drawn, and \((0,\ 0,\ 0)\) otherwise. On average that is exactly the gradient: the estimator is <strong>unbiased</strong>. Its spread is another matter. The first entry is 0.8 or 0, with mean 0.16 and variance \(0.2 \times 0.8^2 - 0.16^2 = 0.1024\), so a standard deviation of 0.32, twice the mean. Averaging \(N\) samples divides the standard deviation by \(\sqrt{N}\). Bringing it down to a tenth of the mean, 0.016, takes \(N = (0.32 / 0.016)^2 = 400\) samples, for one prompt and one step. <a href="04-baselines.html">Post 04</a> shows how to cut that without adding bias.</p>
+
+<h2>Negative rewards move probability elsewhere</h2>
+<p>With rewards of 0 and 1, a wrong answer teaches nothing directly. Give it a negative reward and it does, through the same formula with the sign turned round.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Same policy \((0.20,\ 0.50,\ 0.30)\), same step size 0.5. This time we sample the second answer, which is wrong, and its reward is \(-1\).</p>
+<p>Logit changes: \(0.5 \times (-1) \times (1 - 0.50) = -0.25\) for the sampled answer, \(0.5 \times (-1) \times (0 - 0.20) = +0.10\) and \(0.5 \times (-1) \times (0 - 0.30) = +0.15\) for the other two.</p>
+<p>New probabilities: \((0.230,\ 0.406,\ 0.363)\). The wrong answer lost 9.4 points. The correct answer gained 3.0 and the other wrong answer gained 6.3.</p>
+<p>The logits of the unsampled answers rise in proportion to the probabilities they already had. So pushing a wrong answer down mostly helps whatever the model already favoured, here another wrong answer. Penalising failures sharpens the model's own preferences; it does not point at the right answer.</p></div>
+<p>Shifting every reward by the same constant, from \(\{0, 1\}\) to \(\{-1, 0\}\) for example, changes each single update as above, but not the expected gradient. <a href="04-baselines.html">Post 04</a> proves it and puts it to use.</p>
+
+
+<div data-widget="bandit"></div>
+
+<h2>How training code computes it</h2>
+<p>Nobody codes the estimator by hand. Training code builds a loss whose gradient, as automatic differentiation computes it, equals the estimate with its sign flipped:</p>
+<div class="eq">$$\mathcal{L}(\theta) \;=\; -\frac{1}{N}\sum_{i=1}^{N} R(y_i)\, \log \pi_\theta(y_i \mid x)$$</div>
+<p>The rewards enter as constants. They are computed outside the graph, from text, and no gradient flows into them. A step of gradient descent on \(\mathcal{L}\) is then a step of ascent on \(J\). Such a function is called a <strong>surrogate loss</strong>: its gradient at the current weights is the one we want, but it is not itself the objective. A 2015 paper turned this into a general recipe: for any computation that mixes sampling with ordinary functions, an unbiased gradient estimator can be derived automatically by a small change to backpropagation.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 190" role="img" aria-label="One REINFORCE step as training code runs it, in five boxes: sample answers without gradients, score them with a checker, recompute their log-probabilities with gradients, form the surrogate loss, and take an optimiser step. The new weights sample the next batch."><g filter="url(#pw-ink)"><rect class="b indigo " x="20" y="40" width="120" height="60" rx="8"/><rect class="b madder " x="160" y="40" width="120" height="60" rx="8"/><path class="a" d="M140 70 L160 70" marker-end="url(#dg-arrow)"/><rect class="b ochre " x="300" y="40" width="120" height="60" rx="8"/><path class="a" d="M280 70 L300 70" marker-end="url(#dg-arrow)"/><rect class="b  " x="440" y="40" width="120" height="60" rx="8"/><path class="a" d="M420 70 L440 70" marker-end="url(#dg-arrow)"/><rect class="b sage " x="580" y="40" width="120" height="60" rx="8"/><path class="a" d="M560 70 L580 70" marker-end="url(#dg-arrow)"/><path class="a dash" d="M640 100 L640 150 L80 150 L80 100" marker-end="url(#dg-arrow)"/></g><g><text x="80.0" y="66.5" text-anchor="middle">sample yᵢ ~ πθ</text><text x="80.0" y="85.5" text-anchor="middle" class="s">no gradient</text><text x="220.0" y="66.5" text-anchor="middle">score R(yᵢ)</text><text x="220.0" y="85.5" text-anchor="middle" class="s">plain numbers</text><text x="360.0" y="66.5" text-anchor="middle">log πθ(yᵢ | x)</text><text x="360.0" y="85.5" text-anchor="middle" class="s">with gradient</text><text x="500.0" y="66.5" text-anchor="middle">surrogate L</text><text x="500.0" y="85.5" text-anchor="middle" class="s">−mean R · log π</text><text x="640.0" y="66.5" text-anchor="middle">step θ</text><text x="640.0" y="85.5" text-anchor="middle" class="s">backward, optimiser</text><text x="360" y="174.5" text-anchor="middle" class="s">the updated weights sample the next batch</text><text x="220" y="26.5" text-anchor="middle" class="s">the reward never enters the graph</text></g></svg><figcaption>the estimator as code: rewards are computed outside the graph and enter the loss as constants</figcaption></figure>
+<p>Two consequences catch people out. First, the value of the surrogate means little. It depends on the scale of the rewards and on the length of the responses, and it can rise while the policy improves. Watch the reward instead (<a href="28-dashboard.html">post 28</a>). Second, the log-probabilities in the loss must belong to the weights being updated. If the answers were sampled by older weights, the plain surrogate no longer gives the right gradient, and an importance ratio has to correct it (<a href="05-trust-regions.html">post 05</a>, <a href="27-stale-samples.html">post 27</a>).</p>
+<p>The \(1/N\) averages over responses. Code must also decide how to combine the tokens inside a response: sum them as here, average them per response, or average over every token in the batch. The choice changes how much each token weighs and, it turns out, biases response length (<a href="14-length-bias.html">post 14</a>).</p>
+<p>Plain REINFORCE is not only a teaching device. Revisited for RLHF on language models, simple REINFORCE-style optimisation outperformed PPO, and many of PPO's components turned out to be unnecessary in that setting.<sup class="cite">[<a href="#ref-6">6</a>]</sup> <a href="17-simpler-branch.html">Post 17</a> covers the variants in use.</p>
+<h2>Two weaknesses you can already see</h2>
+<p>Run the demo a few times from reset and two problems show up. They motivate the next two posts.</p>
+<ul>
+<li><strong>It is noisy.</strong> Whether the model improves on a given step depends on which answer happened to be sampled. With rewards that are all positive, even bad answers get pushed up. The fix is a baseline, in <a href="04-baselines.html">post 04</a>.</li>
+<li><strong>It can overshoot.</strong> Set the learning rate to 2 and a single sample can swing the policy most of the way. On a real model one step that is too large can wreck it. The fix is a trust region, in <a href="05-trust-regions.html">post 05</a>.</li>
+</ul>
+
+<h2>In code</h2>
+<p>First the toy policy of this post. The code computes the exact gradient, checks the closed form against autograd, then draws many REINFORCE estimates to measure their mean and spread.</p>
+<pre class="code"><code><span class="c"># REINFORCE on the toy policy of this post: the estimate is unbiased, and noisy.</span>
+<span class="k">import</span> torch
+
+torch.manual_seed(0)
+pi = torch.tensor([0.20, 0.50, 0.30])        <span class="c"># toy policy over three answers</span>
+R = torch.tensor([1.0, 0.0, 0.0])            <span class="c"># only the first answer is correct</span>
+z = pi.log().requires_grad_()                <span class="c"># logits whose softmax is pi</span>
+
+<span class="c"># Exact gradient of J = sum_y pi(y) R(y). Possible only because a toy can list every answer.</span>
+J = (z.softmax(-1) * R).sum()
+exact, = torch.autograd.grad(J, z)
+print(<span class="s">f"</span><span class="s">J = </span>{J.item():<span class="s">.2f</span>}<span class="s">   exact gradient </span>{exact.numpy().round(3)}<span class="s">"</span>)
+
+<span class="k">def</span> reinforce(N):
+    <span class="s">"""Sample N answers; the gradient of the surrogate is the REINFORCE estimate."""</span>
+    y = torch.multinomial(pi, N, replacement=<span class="k">True</span>)
+    surrogate = (R[y] * z.log_softmax(-1)[y]).mean()   <span class="c"># R is a constant here, a number</span>
+    g, = torch.autograd.grad(surrogate, z)
+    <span class="k">return</span> g
+
+<span class="c"># Autograd agrees with the closed form R(a) * (onehot(a) - pi), here for answer a = 0.</span>
+g0, = torch.autograd.grad(R[0] * z.log_softmax(-1)[0], z)
+<span class="k">assert</span> torch.allclose(g0, R[0] * (torch.eye(3)[0] - pi))
+print(<span class="s">f"</span><span class="s">gradient when answer 0 is sampled: </span>{g0.numpy().round(3)}<span class="s">"</span>)
+<span class="k">for</span> N <span class="k">in</span> (1, 100):
+    g = torch.stack([reinforce(N) <span class="k">for</span> _ <span class="k">in</span> range(20000 // N)])
+    print(<span class="s">f"</span><span class="s">N = </span>{N:<span class="s">3d</span>}<span class="s">: mean of estimates </span>{g.mean(0).numpy().round(3)}<span class="s">, </span><span class="s">"</span>
+          <span class="s">f"</span><span class="s">std of first entry </span>{g[:, 0].std():<span class="s">.3f</span>}<span class="s">"</span>)
+
+<span class="c"># One step of size 0.5 on the logits, for a sampled answer with reward +1 or -1.</span>
+<span class="k">for</span> a, r <span class="k">in</span> ((0, 1.0), (1, -1.0)):
+    z1 = pi.log() + 0.5 * r * (torch.eye(3)[a] - pi)
+    pi1 = z1.softmax(-1).numpy().round(3)
+    print(<span class="s">f"</span><span class="s">answer </span>{a}<span class="s"> sampled, reward </span>{r:<span class="s">+.0f</span>}<span class="s">: pi becomes </span>{pi1}<span class="s">"</span>)
+</code></pre><pre class="out"><code>J = 0.20   exact gradient [ 0.16 -0.1  -0.06]
+gradient when answer 0 is sampled: [ 0.8 -0.5 -0.3]
+N =   1: mean of estimates [ 0.156 -0.097 -0.058], std of first entry 0.317
+N = 100: mean of estimates [ 0.16 -0.1  -0.06], std of first entry 0.030
+answer 0 sampled, reward +1: pi becomes [0.315 0.412 0.273]
+answer 1 sampled, reward -1: pi becomes [0.23  0.406 0.363]</code></pre>
+<p>The answers are numbered from 0 in the code, so "answer 0" is the correct one. Autograd applied to the surrogate gives \((0.8,\ -0.5,\ -0.3)\), the one-hot-minus-probabilities vector. The average of 20,000 single-sample estimates, \((0.156,\ -0.097,\ -0.058)\), is close to the exact \((0.16,\ -0.10,\ -0.06)\), and its standard deviation, 0.317, is close to the 0.32 computed above. With 100 samples per estimate the standard deviation falls to 0.030, about a tenth, as \(\sqrt{100}\) predicts. The last two lines reproduce both worked examples.</p>
+<p>Then the same step on the 135M chat model. It samples 8 answers to "What is 2 + 2?", scores them with a checker, builds the surrogate loss and takes one plain gradient step.</p>
+<pre class="code"><code><span class="c"># One REINFORCE step on a real model: sample, score, weight log pi by reward, step.</span>
+<span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer, AutoModelForCausalLM
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+msgs = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 2 + 2? Answer with just the number."</span>}]
+x = tok.apply_chat_template(msgs, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+n, G = x.shape[1], 8
+
+<span class="k">def</span> R(text):                                         <span class="c"># the checker: last number is 4</span>
+    nums = re.findall(<span class="s">r"\d+"</span>, text)
+    <span class="k">return</span> float(bool(nums) <span class="k">and</span> nums[-1] == <span class="s">"4"</span>)
+
+<span class="k">with</span> torch.no_grad():                                <span class="c"># 1. act: sample G answers from pi</span>
+    seq = model.generate(x.repeat(G, 1), do_sample=<span class="k">True</span>, top_k=0, top_p=1.0,
+                         max_new_tokens=12, pad_token_id=tok.pad_token_id)
+y = seq[:, n:]
+mask = (y == tok.eos_token_id).long().cumsum(1)      <span class="c"># keep tokens up to the first stop</span>
+mask = ((mask == 0) | ((mask == 1) &amp; (y == tok.eos_token_id))).float()
+rewards = torch.tensor([R(t) <span class="k">for</span> t <span class="k">in</span> tok.batch_decode(y, skip_special_tokens=<span class="k">True</span>)])
+
+<span class="k">def</span> log_pi():                                        <span class="c"># [G]: sum over t of log pi(a_t | s_t)</span>
+    logp = model(seq).logits[:, n - 1:-1].log_softmax(-1)
+    <span class="k">return</span> (logp.gather(2, y[..., <span class="k">None</span>])[..., 0] * mask).sum(1)
+
+lp = log_pi()                                        <span class="c"># 2. score, with gradients this time</span>
+loss = -(rewards * lp).mean()                        <span class="c"># 3. surrogate: R is a constant</span>
+loss.backward()
+theta = [p.detach().clone() <span class="k">for</span> p <span class="k">in</span> model.parameters()]
+
+<span class="k">def</span> step(lr):                                        <span class="c"># 4. one plain gradient step from theta</span>
+    <span class="k">with</span> torch.no_grad():
+        <span class="k">for</span> p, p0 <span class="k">in</span> zip(model.parameters(), theta):
+            p.copy_(p0 - lr * p.grad)                <span class="c"># down the loss = up the reward</span>
+        <span class="k">return</span> log_pi()
+
+print(<span class="s">f"</span><span class="s">rewards </span>{rewards.int().tolist()}<span class="s">   surrogate loss </span>{loss.item():<span class="s">.3f</span>}<span class="s">"</span>)
+lp_new = step(5e-4)
+<span class="k">for</span> i <span class="k">in</span> range(G):
+    text = tok.decode(y[i][mask[i] &gt; 0], skip_special_tokens=<span class="k">True</span>)
+    print(<span class="s">f"</span><span class="s">R = </span>{rewards[i]:<span class="s">.0f</span>}<span class="s">  log pi </span>{lp[i].item():<span class="s">7.2f</span>}<span class="s"> -&gt; </span>{lp_new[i].item():<span class="s">7.2f</span>}<span class="s">"</span>
+          <span class="s">f"</span><span class="s">  </span>{text!r}<span class="s">"</span>)
+print(<span class="s">"step 4x larger, rewarded answers:"</span>, [<span class="s">f"</span>{lp[i].item():<span class="s">.2f</span>}<span class="s"> -&gt; </span>{v:<span class="s">.2f</span>}<span class="s">"</span>
+      <span class="k">for</span> i, v <span class="k">in</span> enumerate(step(2e-3).tolist()) <span class="k">if</span> rewards[i] == 1])
+</code></pre><pre class="out"><code>rewards [0, 0, 1, 0, 1, 0, 0, 1]   surrogate loss 5.248
+R = 0  log pi  -11.28 -&gt;  -12.81  'The answer to this question is "5".'
+R = 0  log pi  -28.29 -&gt;  -28.00  '2 + 2 equals two in total, two in number'
+R = 1  log pi   -3.95 -&gt;   -3.31  '2 + 2 is 4.'
+R = 0  log pi  -20.68 -&gt;  -21.58  'Although there are many methods to calculate the sum of 2'
+R = 1  log pi  -21.13 -&gt;  -17.60  'Two and two together is indeed 4. Well done!'
+R = 0  log pi  -22.21 -&gt;  -22.51  "Here's a simple question to check my answer:\n\n"
+R = 0  log pi   -8.92 -&gt;   -9.55  'To find the sum of 2 and 2, let'
+R = 1  log pi  -16.90 -&gt;  -13.48  '2 + 2 = 4. Explain it simply:'
+step 4x larger, rewarded answers: ['-3.95 -&gt; -5.36', '-21.13 -&gt; -12.26', '-16.90 -&gt; -10.54']</code></pre>
+<p>Three of the 8 answers pass. The surrogate loss, 5.248, is just \((3.95 + 21.13 + 16.90)/8\): the reward-weighted negative log-probabilities. After one step of size \(5 \times 10^{-4}\) all three rewarded answers became more likely. The unrewarded ones got no direct push, since their reward is 0, yet four of the five became less likely, because they share weights with the rewarded ones and the probabilities must still sum to one. One, "2 + 2 equals two in total", rose slightly, from \(-28.29\) to \(-28.00\). The two long rewarded answers gained about 3.5 each and the short one only 0.64, because each of their tokens added a term to the sum. With a step four times larger, the long answers gain more and the shortest correct answer falls from \(-3.95\) to \(-5.36\). One sample of 8, one step: that is the noise and the overshoot of the next section, measured.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Negative samples carry more than expected.</strong> One 2025 study split the policy gradient into its two halves, reinforcing correct answers and penalising wrong ones. Training on wrong answers alone improved on the base model at every \(k\) of pass@k up to 256, often matching PPO and GRPO. Training on correct answers alone improved pass@1 but hurt large \(k\), because diversity fell. Their gradient analysis matches the worked example above: penalising a wrong answer moves its probability to other plausible answers, guided by the model's prior.<sup class="cite">[<a href="#ref-7">7</a>]</sup> Keep negative rewards in the signal, and measure pass@k, not only pass@1 (<a href="29-evaluation.html">post 29</a>).</p>
+<p><strong>Off-policy, the balance flips.</strong> When the samples come from an older or a different policy, an analysis of REINFORCE with advantage \(r - V\) found a guarantee of improvement when \(V\) is below the expected reward, and concluded that on-policy updates can use positive and negative signals safely, while off-policy updates should weight positive rewards more.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Tapered Off-Policy REINFORCE handles positive and negative examples with an asymmetric, tapered importance weight, trains stably without a KL penalty, and found that REINFORCE's baseline effectively sets the mix of positive and negative examples.<sup class="cite">[<a href="#ref-9">9</a>]</sup> So "use the failures" holds on-policy; off-policy, treat them with care (<a href="27-stale-samples.html">post 27</a>).</p>
+<p><strong>Check that the surrogate means what you think.</strong> A 2025 derivation sets out when REINFORCE-style losses with a stop-gradient have the same gradient as the fully differentiable objective, and found and corrected an importance-weighting mismatch in GRPO's KL term.<sup class="cite">[<a href="#ref-10">10</a>]</sup> Every extra term in a loss needs the check this post did for the reward.</p>
+<p><strong>The insight above, read backwards.</strong> If a policy gradient step is weighted SFT, then SFT is a policy gradient with an implicit reward. One analysis argues that this implicit reward is badly shaped and fixes it by rescaling each token's loss by that token's probability, a one-line change that generalised better than standard SFT.<sup class="cite">[<a href="#ref-11">11</a>]</sup> A 2026 survey organises the whole family the same way, from \(J(\theta)\) itself: every method from REINFORCE to GRPO changes the trajectory probability, the reward, or both.<sup class="cite">[<a href="#ref-12">12</a>]</sup></p>
+<div class="note recap"><b>Take away</b><ul>
+<li>The reward is never differentiated. The gradient flows through the sampling probabilities.</li>
+<li>REINFORCE is reward-weighted fine-tuning on the model's own samples.</li>
+<li>Raw REINFORCE is unbiased and high-variance. Everything after this is variance control and step control.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>Is the reward function ever differentiated in REINFORCE? Where does the gradient come from?</span></summary><div class="ans"><p>No. The reward is only a number that multiplies each sample's gradient. The gradient comes from the log-probability the model gives its own sampled answer.</p></div></details><details><summary><span>Probabilities are \((0.2,\ 0.5,\ 0.3)\). You sample the second answer and it earns reward 1. With learning rate 1, how do the three logits change?</span></summary><div class="ans"><p>One-hot minus probabilities, times the reward: \(-0.2\), \(+0.5\), \(-0.3\).</p></div></details><details><summary><span>All rewards are positive: 8, 9 and 10. What goes wrong with raw REINFORCE?</span></summary><div class="ans"><p>Every sampled answer is pushed up, the worst one included. The useful signal is the small difference between rewards, and it is buried under the large shared part. A baseline removes it.</p></div></details><details><summary><span>A policy gives probabilities \((0.6,\ 0.4)\) to two answers with rewards \((1,\ 0)\). What is the exact gradient of \(J\) with respect to the logits, and how many samples does REINFORCE need to bring the standard deviation of the first entry to a tenth of its mean?</span></summary><div class="ans"><p>Exact: \(0.6 \times (1 - 0.6,\ -0.4) = (0.24,\ -0.24)\). One sample gives \((0.4,\ -0.4)\) with probability 0.6 and zero otherwise, so the first entry has variance \(0.6 \times 0.4^2 - 0.24^2 = 0.0384\) and standard deviation 0.196. For 0.024, \(N = (0.196/0.024)^2 \approx 67\). Compare 400 for the toy in the post, where the correct answer had probability 0.2: rare successes make the estimate noisier.</p></div></details><details><summary><span>An agent calls a search tool and the result is appended to its context. Why does the policy gradient not need the gradient of the search engine?</span></summary><div class="ans"><p>The probability of the trajectory is a product of policy terms and environment terms. Its logarithm is a sum, and the environment terms do not depend on \(\theta\), so their gradient is zero. Only \(\nabla_\theta \log \pi_\theta(a_t \mid s_t)\) for the agent's own tokens remains, which is also why tool output is masked out of the loss.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Richard S. Sutton, David A. McAllester, Satinder P. Singh and Yishay Mansour (1999). <a href="https://proceedings.neurips.cc/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html">Policy Gradient Methods for Reinforcement Learning with Function Approximation</a>. Advances in Neural Information Processing Systems 12.</li><li id="ref-2">Ronald J. Williams (1992). <a href="https://doi.org/10.1007/BF00992696">Simple statistical gradient-following algorithms for connectionist reinforcement learning</a>. Machine Learning, 8(3&ndash;4), 229&ndash;256.</li><li id="ref-3">Shakir Mohamed, Mihaela Rosca, Michael Figurnov and Andriy Mnih (2019). <a href="https://arxiv.org/abs/1906.10652">Monte Carlo Gradient Estimation in Machine Learning</a>. arXiv:1906.10652.</li><li id="ref-4">Richard S. Sutton and Andrew G. Barto (2018). <a href="http://incompleteideas.net/book/the-book-2nd.html">Reinforcement Learning: An Introduction</a>. Second edition. MIT Press.</li><li id="ref-5">John Schulman, Nicolas Heess, Theophane Weber and Pieter Abbeel (2015). <a href="https://arxiv.org/abs/1506.05254">Gradient Estimation Using Stochastic Computation Graphs</a>. arXiv:1506.05254.</li><li id="ref-6">Arash Ahmadian, Chris Cremer, Matthias Gallé, et al. (2024). <a href="https://arxiv.org/abs/2402.14740">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. arXiv:2402.14740.</li><li id="ref-7">Xinyu Zhu, Mengzhou Xia, Zhepei Wei, Wei-Lin Chen, Danqi Chen and Yu Meng (2025). <a href="https://arxiv.org/abs/2506.01347">The Surprising Effectiveness of Negative Reinforcement in LLM Reasoning</a>. arXiv:2506.01347.</li><li id="ref-8">Charles Arnal, Gaëtan Narozniak, Vivien Cabannes, Yunhao Tang, Julia Kempe and Remi Munos (2025). <a href="https://arxiv.org/abs/2506.20520">Asymmetric REINFORCE for off-Policy Reinforcement Learning: Balancing positive and negative rewards</a>. arXiv:2506.20520.</li><li id="ref-9">Nicolas Le Roux, Marc G. Bellemare, Jonathan Lebensold, et al. (2025). <a href="https://arxiv.org/abs/2503.14286">Tapered Off-Policy REINFORCE: Stable and efficient reinforcement learning for LLMs</a>. arXiv:2503.14286.</li><li id="ref-10">Yifan Zhang, Yifeng Liu, Huizhuo Yuan, Yang Yuan, Quanquan Gu and Andrew Chi-Chih Yao (2025). <a href="https://arxiv.org/abs/2505.17508">On the Design of KL-Regularized Policy Gradient Algorithms for LLM Reasoning</a>. arXiv:2505.17508.</li><li id="ref-11">Yongliang Wu, Yizhou Zhou, Zhou Ziheng, et al. (2025). <a href="https://arxiv.org/abs/2508.05629">On the Generalization of SFT: A Reinforcement Learning Perspective with Reward Rectification</a>. arXiv:2508.05629.</li><li id="ref-12">Jianghan Shen, Siqi Luo, Yue Li, et al. (2026). <a href="https://arxiv.org/abs/2606.16733">A First-Principles Derivation of LLM Policy Optimization: From Expected Reward to GRPO and Its Structural Extensions</a>. arXiv:2606.16733.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="02-llm-as-policy.html"><small>&larr; Previous</small>An LLM is already a policy</a><a class="next" href="04-baselines.html"><small>Next &rarr;</small>Baselines and advantages</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

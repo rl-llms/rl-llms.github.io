@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-attention from scratch | Field notes on RL for LLMs</title>
+<meta name="description" content="Every position asks a question, every earlier position offers an answer, and a softmax decides whose answer to copy.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part B &middot; Attention</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<h4>Part 0 &middot; The short version</h4>
+<a href="00a-tokens.html"><span>P1</span>Tokens in, probabilities out</a>
+<a href="00b-generation.html"><span>P2</span>Generating text, one token at a time</a>
+<a href="00c-training.html"><span>P3</span>How a language model is trained</a>
+<h4>Part A &middot; Text into vectors</h4>
+<a href="l01-tokenisation.html"><span>L01</span>Tokenisation: text into integers</a>
+<a href="l02-embeddings.html"><span>L02</span>Embeddings: from token ids to vectors and back</a>
+<h4>Part B &middot; Attention</h4>
+<a href="l03-attention.html" class="here" aria-current="page"><span>L03</span>Self-attention from scratch</a>
+<a href="l04-heads.html"><span>L04</span>Attention heads: many queries, fewer keys</a>
+<a href="l05-positions.html"><span>L05</span>Position encodings</a>
+<a href="l06-rope.html"><span>L06</span>RoPE: rotary position embeddings</a>
+<h4>Part C &middot; The block and the stack</h4>
+<a href="l07-block.html"><span>L07</span>The transformer block: residuals, norms and the MLP</a>
+<a href="l08-architectures.html"><span>L08</span>Encoder, decoder, or both</a>
+<a href="l09-scale.html"><span>L09</span>Parameters, compute and scale</a>
+<h4>Part D &middot; Running and training</h4>
+<a href="l10-inference.html"><span>L10</span>Inference: the cache, and the cost of a token</a>
+<a href="l11-long-context.html"><span>L11</span>Long context</a>
+<a href="l12-pretraining.html"><span>L12</span>Pretraining: one loss, trillions of tokens</a>
+<a href="l13-finetuning.html"><span>L13</span>Fine-tuning: from base model to assistant</a>
+<h4 class="track">RL for LLMs</h4>
+<a class="other" href="../index.html#rl"><span>&rarr;</span>All 30 posts</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Before RL &middot; Part B &middot; Post 3 of 13</div><h1>Self-attention from scratch</h1><p class="lede">Every position asks a question, every earlier position offers an answer, and a softmax decides whose answer to copy.</p><div class="meta"><span>5 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="l03-attention" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot holds strings of different thickness that run to five boxes in a row"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="300" cy="96" rx="150" ry="46" transform="rotate(0 300 96)"/><ellipse class="wash w-ochre" cx="118" cy="190" rx="60" ry="44" transform="rotate(0 118 190)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(110 236) rotate(0) scale(1.05)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-24 -22 M14 -34 L34 -52"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><rect class="ink" x="176" y="70" width="44" height="40" rx="3"/><rect class="ink" x="236" y="70" width="44" height="40" rx="3"/><rect class="ink" x="296" y="70" width="44" height="40" rx="3"/><rect class="ink" x="356" y="70" width="44" height="40" rx="3"/><rect class="ink" x="416" y="70" width="44" height="40" rx="3"/><path class="ink thin" d="M146 181 Q170 140 198 112"/><path class="ink thin" d="M146 181 Q210 150 258 112"/><path class="ink" style="stroke-width:5" d="M146 181 Q240 160 318 112"/><path class="ink thin" d="M146 181 Q280 170 378 112"/><path class="ink thin" stroke-dasharray="3 6" d="M146 181 Q320 186 438 112"/><path class="ink thin" d="M186 90 q8 -5 16 0 M246 90 q8 -5 16 0 M306 90 q8 -5 16 0 M366 90 q8 -5 16 0 M426 90 q8 -5 16 0"/></g></svg></div><figcaption>one reader, many sources, unequal attention</figcaption></figure><h2>The problem attention solves</h2>
+<p>A token on its own says little. In "the river bank" and "the bank raised its rates", the vector for <em>bank</em> starts out identical (<a href="l02-embeddings.html">post L02</a>). To mean the right thing, it has to read its neighbours.</p>
+<p>Older networks passed a single running summary from word to word, so anything said twenty words ago had to survive twenty rewrites. Attention removes the relay. It was first added to a translation model so the decoder could look back at every source word directly.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Applying it within one sequence, so that each word reads the others, came soon after.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The transformer then dropped everything else and kept attention as the only way positions exchange information.<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+
+<h2>Queries, keys and values</h2>
+<p>Take a sequence of \(n\) tokens. Position \(i\) holds a vector \(x_i\) of size \(d\). An attention layer makes three different projections of every vector, using three learned matrices:</p>
+<div class="eq">$$q_i = x_i W_Q \qquad k_j = x_j W_K \qquad v_j = x_j W_V$$</div>
+<p>The <strong>query</strong> \(q_i\) says what position \(i\) is looking for. The <strong>key</strong> \(k_j\) says what position \(j\) has to offer. The <strong>value</strong> \(v_j\) is what \(j\) hands over if it is chosen. Three steps follow.</p>
+<p><b>Score.</b> Compare the query with every key by a dot product, which is large when two vectors point the same way:</p>
+<div class="eq">$$s_{ij} = \frac{q_i \cdot k_j}{\sqrt{d_k}}$$</div>
+<p><b>Normalise.</b> Turn the scores of one query into weights that are positive and sum to one:</p>
+<div class="eq">$$a_{ij} = \frac{\exp(s_{ij})}{\sum_{m} \exp(s_{im})}$$</div>
+<p><b>Mix.</b> The output for position \(i\) is the weighted average of the values:</p>
+<div class="eq">$$o_i = \sum_j a_{ij}\, v_j$$</div>
+<p>Here \(d_k\) is the size of the query and key vectors. Stack the vectors as rows of matrices \(Q\), \(K\) and \(V\), and all positions are computed at once:<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<div class="eq">$$\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$$</div>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 290" role="img" aria-label="Token vectors are projected into queries, keys and values. Queries and keys give scores, a softmax turns them into weights, and the weights mix the values."><g filter="url(#pw-ink)"><rect class="b paper " x="16" y="112" width="118" height="56" rx="8"/><rect class="b indigo " x="186" y="28" width="150" height="46" rx="8"/><rect class="b ochre " x="186" y="117" width="150" height="46" rx="8"/><rect class="b sage " x="186" y="206" width="150" height="46" rx="8"/><path class="a" d="M134 126 L186 54" marker-end="url(#dg-arrow)"/><path class="a" d="M134 140 L186 140" marker-end="url(#dg-arrow)"/><path class="a" d="M134 154 L186 226" marker-end="url(#dg-arrow)"/><rect class="b  " x="392" y="50" width="138" height="56" rx="8"/><path class="a" d="M336 51 L392 68" marker-end="url(#dg-arrow)"/><path class="a" d="M336 140 L392 92" marker-end="url(#dg-arrow)"/><rect class="b  " x="392" y="142" width="138" height="50" rx="8"/><path class="a" d="M461 106 L461 142" marker-end="url(#dg-arrow)"/><rect class="b madder " x="580" y="142" width="124" height="110" rx="8"/><path class="a" d="M530 167 L580 167" marker-end="url(#dg-arrow)"/><path class="a" d="M336 232 L580 232" marker-end="url(#dg-arrow)"/></g><g><text x="75.0" y="136.5" text-anchor="middle">token vectors X</text><text x="75.0" y="155.5" text-anchor="middle" class="s">n × d</text><text x="261.0" y="47.5" text-anchor="middle">queries Q</text><text x="261.0" y="66.5" text-anchor="middle" class="s">what each position seeks</text><text x="261.0" y="136.5" text-anchor="middle">keys K</text><text x="261.0" y="155.5" text-anchor="middle" class="s">what each position offers</text><text x="261.0" y="225.5" text-anchor="middle">values V</text><text x="261.0" y="244.5" text-anchor="middle" class="s">what it hands over</text><text x="461.0" y="74.5" text-anchor="middle">scores</text><text x="461.0" y="93.5" text-anchor="middle" class="s">QKᵀ / √dₖ   (n × n)</text><text x="461.0" y="163.5" text-anchor="middle">mask, then softmax</text><text x="461.0" y="182.5" text-anchor="middle" class="s">each row sums to 1</text><text x="642.0" y="193.5" text-anchor="middle">weights × V</text><text x="642.0" y="212.5" text-anchor="middle" class="s">n × d out</text><text x="555.0" y="163.5" text-anchor="middle" class="s">A</text><text x="458.0" y="228.5" text-anchor="middle" class="s">V</text><text x="642" y="280.5" text-anchor="middle" class="s">one new vector per position</text></g></svg><figcaption>one attention layer, as five matrix operations</figcaption></figure>
+<p>Nothing in these equations is specific to language. Attention is a soft lookup: a dictionary where the query matches every key a little, and the answer is a blend of the stored values.<sup class="cite">[<a href="#ref-4">4</a>]</sup></p>
+
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>One query and three keys, with \(d_k = 2\). The query is \(q = (2,\ 0)\). The keys are \(k_1 = (1,\ 1)\), \(k_2 = (0,\ 1)\), \(k_3 = (2,\ -1)\).</p>
+<p>Dot products: \(2,\ 0,\ 4\). Divide by \(\sqrt{2}\): scores \(1.41,\ 0,\ 2.83\).</p>
+<p>Exponentials: \(4.11,\ 1,\ 16.92\), which sum to \(22.03\). Dividing each by the sum gives the weights \(0.187,\ 0.045,\ 0.768\).</p>
+<p>With values \(v_1 = (1,\ 0)\), \(v_2 = (0,\ 1)\), \(v_3 = (0.5,\ 0.5)\), the output is \(0.187\,v_1 + 0.045\,v_2 + 0.768\,v_3 = (0.571,\ 0.429)\).</p>
+<p>The third key matched best, so the output is mostly the third value. Nothing was chosen outright. Every position contributed in proportion to its weight.</p></div>
+
+<div data-widget="attention-weights"></div>
+
+<h2>Why divide by the square root</h2>
+<p>Suppose the entries of \(q\) and \(k\) are independent with mean 0 and variance 1. Their dot product is a sum of \(d_k\) such terms, so its variance is \(d_k\) and its typical size is \(\sqrt{d_k}\). With \(d_k = 64\), raw scores are spread over roughly \(\pm 8\).</p>
+<p>A softmax over numbers that far apart is nearly one-hot: one weight close to 1, the rest close to 0. In that regime the gradient of the softmax is tiny, and the layer learns slowly. Dividing by \(\sqrt{d_k}\) brings the spread back to about 1 whatever the size of the vectors.<sup class="cite">[<a href="#ref-3">3</a>]</sup> The slider in the widget above shows both ends: scale the scores up and one bar swallows the rest, scale them down and the weights go flat.</p>
+
+<h2>The causal mask</h2>
+<p>A model that writes text left to right must not read tokens it has not written yet. During training the whole sentence is on the page, so the future has to be hidden by hand. Before the softmax, every score where the key comes after the query is replaced with \(-\infty\):</p>
+<div class="eq">$$s_{ij} \leftarrow -\infty \quad \text{for } j &gt; i$$</div>
+<p>Since \(e^{-\infty} = 0\), those positions get a weight of exactly zero.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 322" role="img" aria-label="A five by five grid of scores. Cells on or below the diagonal are kept. Cells above it, where the key comes after the query, are set to minus infinity."><g filter="url(#pw-ink)"><rect class="b thin indigo" x="252" y="64" width="40" height="40" rx="4"/><rect class="b thin dash" x="296" y="64" width="40" height="40" rx="4"/><rect class="b thin dash" x="340" y="64" width="40" height="40" rx="4"/><rect class="b thin dash" x="384" y="64" width="40" height="40" rx="4"/><rect class="b thin dash" x="428" y="64" width="40" height="40" rx="4"/><rect class="b thin indigo" x="252" y="108" width="40" height="40" rx="4"/><rect class="b thin indigo" x="296" y="108" width="40" height="40" rx="4"/><rect class="b thin dash" x="340" y="108" width="40" height="40" rx="4"/><rect class="b thin dash" x="384" y="108" width="40" height="40" rx="4"/><rect class="b thin dash" x="428" y="108" width="40" height="40" rx="4"/><rect class="b thin indigo" x="252" y="152" width="40" height="40" rx="4"/><rect class="b thin indigo" x="296" y="152" width="40" height="40" rx="4"/><rect class="b thin indigo" x="340" y="152" width="40" height="40" rx="4"/><rect class="b thin dash" x="384" y="152" width="40" height="40" rx="4"/><rect class="b thin dash" x="428" y="152" width="40" height="40" rx="4"/><rect class="b thin indigo" x="252" y="196" width="40" height="40" rx="4"/><rect class="b thin indigo" x="296" y="196" width="40" height="40" rx="4"/><rect class="b thin indigo" x="340" y="196" width="40" height="40" rx="4"/><rect class="b thin indigo" x="384" y="196" width="40" height="40" rx="4"/><rect class="b thin dash" x="428" y="196" width="40" height="40" rx="4"/><rect class="b thin indigo" x="252" y="240" width="40" height="40" rx="4"/><rect class="b thin indigo" x="296" y="240" width="40" height="40" rx="4"/><rect class="b thin indigo" x="340" y="240" width="40" height="40" rx="4"/><rect class="b thin indigo" x="384" y="240" width="40" height="40" rx="4"/><rect class="b thin indigo" x="428" y="240" width="40" height="40" rx="4"/></g><g><text x="360.0" y="28.5" text-anchor="middle" class="s">key: the position being read</text><text x="158" y="168.5" text-anchor="middle" class="s">query: the</text><text x="158" y="184.5" text-anchor="middle" class="s">position reading</text><text x="272.0" y="54.5" text-anchor="middle" class="m">The</text><text x="236" y="88.5" text-anchor="end" class="m">The</text><text x="272.0" y="88.5" text-anchor="middle" class="s">score</text><text x="316.0" y="88.5" text-anchor="middle" class="s">−∞</text><text x="360.0" y="88.5" text-anchor="middle" class="s">−∞</text><text x="404.0" y="88.5" text-anchor="middle" class="s">−∞</text><text x="448.0" y="88.5" text-anchor="middle" class="s">−∞</text><text x="316.0" y="54.5" text-anchor="middle" class="m">cat</text><text x="236" y="132.5" text-anchor="end" class="m">cat</text><text x="272.0" y="132.5" text-anchor="middle" class="s">score</text><text x="316.0" y="132.5" text-anchor="middle" class="s">score</text><text x="360.0" y="132.5" text-anchor="middle" class="s">−∞</text><text x="404.0" y="132.5" text-anchor="middle" class="s">−∞</text><text x="448.0" y="132.5" text-anchor="middle" class="s">−∞</text><text x="360.0" y="54.5" text-anchor="middle" class="m">sat</text><text x="236" y="176.5" text-anchor="end" class="m">sat</text><text x="272.0" y="176.5" text-anchor="middle" class="s">score</text><text x="316.0" y="176.5" text-anchor="middle" class="s">score</text><text x="360.0" y="176.5" text-anchor="middle" class="s">score</text><text x="404.0" y="176.5" text-anchor="middle" class="s">−∞</text><text x="448.0" y="176.5" text-anchor="middle" class="s">−∞</text><text x="404.0" y="54.5" text-anchor="middle" class="m">on</text><text x="236" y="220.5" text-anchor="end" class="m">on</text><text x="272.0" y="220.5" text-anchor="middle" class="s">score</text><text x="316.0" y="220.5" text-anchor="middle" class="s">score</text><text x="360.0" y="220.5" text-anchor="middle" class="s">score</text><text x="404.0" y="220.5" text-anchor="middle" class="s">score</text><text x="448.0" y="220.5" text-anchor="middle" class="s">−∞</text><text x="448.0" y="54.5" text-anchor="middle" class="m">it</text><text x="236" y="264.5" text-anchor="end" class="m">it</text><text x="272.0" y="264.5" text-anchor="middle" class="s">score</text><text x="316.0" y="264.5" text-anchor="middle" class="s">score</text><text x="360.0" y="264.5" text-anchor="middle" class="s">score</text><text x="404.0" y="264.5" text-anchor="middle" class="s">score</text><text x="448.0" y="264.5" text-anchor="middle" class="s">score</text><text x="496" y="88.5" text-anchor="start" class="s">row 1 can read only itself</text><text x="496" y="264.5" text-anchor="start" class="s">row 5 can read everything</text><text x="360.0" y="308.5" text-anchor="middle" class="s">after the softmax, every −∞ becomes a weight of exactly 0</text></g></svg><figcaption>the causal mask: a position may read itself and the past, never the future</figcaption></figure>
+<p>The mask is what makes training efficient. One pass over a sequence of \(n\) tokens yields \(n\) next-token predictions, each computed from its own past only, exactly as it will be at generation time (<a href="00c-training.html">primer 3</a>). It also means the outputs for earlier positions never change when a new token is appended, which is the fact the key-value cache relies on (<a href="l10-inference.html">post L10</a>).</p>
+<p>Models that only read, such as BERT, leave the mask out, and every position sees the whole sentence (<a href="l08-architectures.html">post L08</a>).</p>
+
+<h2>What attention cannot see: order</h2>
+<p>Look at the equations again. Position appears nowhere. A score depends on what two tokens contain, and on nothing about where they sit. Shuffle the input and each token gets the same output it had before, moved to its new place. "Dog bites man" and "man bites dog" would be the same bag of words.</p>
+<p>Order has to be put in separately. <a href="l05-positions.html">Post L05</a> covers the first ways it was done, and <a href="l06-rope.html">post L06</a> covers the rotation method most current models use.</p>
+
+<h2>What it costs</h2>
+<p>Every position scores every other position, so one layer computes \(n^2\) scores. Doubling the context length quadruples that work and, if the table of weights is stored, the memory.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Context length \(n\)</th><th>Scores per head, per layer</th></tr></thead>
+<tbody>
+<tr><td>1,000 tokens</td><td>1 million</td></tr>
+<tr><td>8,000 tokens</td><td>64 million</td></tr>
+<tr><td>100,000 tokens</td><td>10 billion</td></tr>
+</tbody></table></div>
+<p>This quadratic growth is the reason long context needs its own engineering (<a href="l11-long-context.html">post L11</a>). It is also why the scores are split across several smaller heads and not computed once at full width (<a href="l04-heads.html">post L04</a>).</p>
+
+<h2>In code</h2>
+<p>The whole operation is six lines of PyTorch. The check at the end compares it with the library's own implementation.</p>
+<pre class="code"><code><span class="c"># Scaled dot-product attention with a causal mask, checked against PyTorch's own.</span>
+<span class="k">import</span> math
+<span class="k">import</span> torch
+<span class="k">import</span> torch.nn.functional <span class="k">as</span> F
+
+torch.manual_seed(0)
+n, d = 5, 16                                  <span class="c"># 5 positions, vectors of size 16</span>
+x = torch.randn(n, d)                         <span class="c"># one vector per position</span>
+W_q, W_k, W_v = (torch.randn(d, d) / math.sqrt(d) <span class="k">for</span> _ <span class="k">in</span> range(3))
+
+q, k, v = x @ W_q, x @ W_k, x @ W_v           <span class="c"># three views of the same vectors</span>
+scores = q @ k.T / math.sqrt(d)               <span class="c"># n x n: row i asks, column j answers</span>
+future = torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)
+scores = scores.masked_fill(future, float(<span class="s">"-inf"</span>))   <span class="c"># position i may not read j &gt; i</span>
+weights = scores.softmax(dim=-1)              <span class="c"># each row sums to 1</span>
+out = weights @ v                             <span class="c"># a weighted mix of value vectors</span>
+
+print(weights.round(decimals=2))
+builtin = F.scaled_dot_product_attention(q[<span class="k">None</span>], k[<span class="k">None</span>], v[<span class="k">None</span>], is_causal=<span class="k">True</span>)[0]
+print(<span class="s">"matches torch's built-in:"</span>, torch.allclose(out, builtin, atol=1e-5))
+</code></pre><pre class="out"><code>tensor([[1.0000, 0.0000, 0.0000, 0.0000, 0.0000],
+        [0.6300, 0.3700, 0.0000, 0.0000, 0.0000],
+        [0.4600, 0.1200, 0.4200, 0.0000, 0.0000],
+        [0.0200, 0.9300, 0.0500, 0.0000, 0.0000],
+        [0.2300, 0.4700, 0.2100, 0.0400, 0.0500]])
+matches torch's built-in: True</code></pre>
+<p>Row \(i\) of the printed table is the attention of position \(i\). The zeros above the diagonal are the mask.</p>
+<p>The same table can be read out of a real model. This asks a small open model where the word "it" looks, and searches its 270 heads for the one that looks hardest at "cat".</p>
+<pre class="code"><code><span class="c"># Read the attention weights of a real model: one n x n table per head, per layer.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, attn_implementation=<span class="s">"eager"</span>)
+
+ids = tok(<span class="s">"The cat sat on the mat because it was tired"</span>, return_tensors=<span class="s">"pt"</span>)
+<span class="k">with</span> torch.no_grad():
+    out = model(**ids, output_attentions=<span class="k">True</span>)
+
+att = torch.stack(out.attentions)[:, 0]       <span class="c"># layers x heads x n x n</span>
+print(<span class="s">"layers, heads, n, n ="</span>, tuple(att.shape))
+print(<span class="s">"rows sum to 1:"</span>, torch.allclose(att.sum(-1), torch.ones(att.shape[:3]), atol=1e-4))
+print(<span class="s">"largest weight on a future token:"</span>, float(att.triu(diagonal=1).max()))
+
+words = [tok.decode(t).strip() <span class="k">for</span> t <span class="k">in</span> ids[<span class="s">"input_ids"</span>][0]]
+i, j = words.index(<span class="s">"it"</span>), words.index(<span class="s">"cat"</span>)
+layer, head = divmod(int(att[:, :, i, j].argmax()), att.shape[1])
+row = att[layer, head, i]                      <span class="c"># where "it" looks, in that head</span>
+print(<span class="s">f'</span><span class="s">layer </span>{layer}<span class="s">, head </span>{head}<span class="s">: "it" reads</span><span class="s">'</span>,
+      <span class="s">", "</span>.join(<span class="s">f"</span>{words[t]}<span class="s"> </span>{row[t]:<span class="s">.2f</span>}<span class="s">"</span> <span class="k">for</span> t <span class="k">in</span> row.topk(3).indices))
+</code></pre><pre class="out"><code>layers, heads, n, n = (30, 9, 10, 10)
+rows sum to 1: True
+largest weight on a future token: 0.0
+layer 13, head 8: "it" reads cat 0.82, The 0.08, it 0.03</code></pre>
+<p>Tables like this are tempting to read as explanations. Some heads do track syntax or resolve pronouns, as this one seems to.<sup class="cite">[<a href="#ref-5">5</a>]</sup> Most are harder to name, and a weight says where information was read from, which is less than what the model did with it.</p>
+
+<div class="note insight"><b>Insight</b>
+<p>Attention is the only place in a transformer where one position's vector depends on another's. Everything else, the feed-forward layers and the normalisation (<a href="l07-block.html">post L07</a>), works on each position alone. So every fact a model moves from one word to another, a name, a number, a negation, moved through a table of weights like the ones above.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Each position makes a query, a key and a value. Scores are query-key dot products, a softmax turns them into weights, and the output is a weighted mix of values.</li>
+<li>Dividing by \(\sqrt{d_k}\) keeps the softmax away from the one-hot regime where gradients vanish.</li>
+<li>The causal mask sets scores on future positions to \(-\infty\), so one training pass gives a valid prediction at every position.</li>
+<li>Attention ignores order and costs \(n^2\). Position encodings fix the first; the second shapes everything about long context.</li>
+</ul></div>
+<section class="quiz"><h2>Check yourself</h2><details><summary><span>A query has scores \((0,\ 0,\ 0)\) against three keys. What are the attention weights, and what is the output?</span></summary><div class="ans"><p>One third each, because the softmax of equal scores is uniform. The output is the plain average of the three value vectors.</p></div></details><details><summary><span>With the causal mask on, a sequence has 6 tokens. How many scores are kept, out of how many?</span></summary><div class="ans"><p>Row \(i\) keeps \(i\) scores, so \(1 + 2 + 3 + 4 + 5 + 6 = 21\) of the 36 are kept. The other 15 are set to \(-\infty\) and become weights of zero.</p></div></details><details><summary><span>The query and key size goes from \(d_k = 64\) to \(d_k = 256\). By what factor does the typical raw dot product grow, and what does the scaling do about it?</span></summary><div class="ans"><p>The typical size is \(\sqrt{d_k}\), so it doubles from 8 to 16. Dividing by \(\sqrt{d_k}\) brings both back to about 1, so the softmax is no sharper in the wider model.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Dzmitry Bahdanau, Kyunghyun Cho and Yoshua Bengio (2014). <a href="https://arxiv.org/abs/1409.0473">Neural Machine Translation by Jointly Learning to Align and Translate</a>. arXiv:1409.0473.</li><li id="ref-2">Jianpeng Cheng, Li Dong and Mirella Lapata (2016). <a href="https://arxiv.org/abs/1601.06733">Long Short-Term Memory-Networks for Machine Reading</a>. arXiv:1601.06733.</li><li id="ref-3">Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. (2017). <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>. arXiv:1706.03762.</li><li id="ref-4">Mary Phuong and Marcus Hutter (2022). <a href="https://arxiv.org/abs/2207.09238">Formal Algorithms for Transformers</a>. arXiv:2207.09238.</li><li id="ref-5">Kevin Clark, Urvashi Khandelwal, Omer Levy and Christopher D. Manning (2019). <a href="https://arxiv.org/abs/1906.04341">What Does BERT Look At? An Analysis of BERT's Attention</a>. arXiv:1906.04341.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="l02-embeddings.html"><small>&larr; Previous</small>Embeddings: from token ids to vectors and back</a><a class="next" href="l04-heads.html"><small>Next &rarr;</small>Attention heads: many queries, fewer keys</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

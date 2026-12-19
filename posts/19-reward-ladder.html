@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The reward ladder | Field notes on RL for LLMs</title>
+<meta name="description" content="Five places a reward can come from, judged on scale, faithfulness and robustness.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 4 &middot; Designing rewards</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html" class="here" aria-current="page"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 4 &middot; Post 19 of 30</div><h1>The reward ladder</h1><p class="lede">Five places a reward can come from, judged on scale, faithfulness and robustness.</p><div class="meta"><span>10 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="19-reward-ladder" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A ladder with five labelled rungs leaning on a wall"><g filter="url(#pw-wash)"><ellipse class="wash w-ochre" cx="250" cy="140" rx="80" ry="100" transform="rotate(0 250 140)"/><ellipse class="wash w-sage" cx="120" cy="200" rx="60" ry="40" transform="rotate(0 120 200)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><path class="ink" d="M210 236 L250 40 M276 236 L300 40"/><path class="ink" d="M214 214 L279 214"/><path class="ink" d="M222 174 L284 174"/><path class="ink" d="M230 134 L289 134"/><path class="ink" d="M239 94 L294 94"/><path class="ink" d="M247 54 L299 54"/><text x="318" y="58" text-anchor="start" class="small">people</text><text x="312" y="98" text-anchor="start" class="small">exact check</text><text x="308" y="138" text-anchor="start" class="small">tests</text><text x="302" y="178" text-anchor="start" class="small">rubric judge</text><text x="296" y="218" text-anchor="start" class="small">learned score</text><g transform="translate(110 236) rotate(0) scale(1)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-24 -22 M14 -34 L34 -52"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g></g></svg></div><figcaption>every rung trades cost for trust</figcaption></figure><h2>The reward is the specification</h2>
+<p>A policy under RL does not learn what you meant. It learns what you scored. By 2026 most of the hard work in RL post-training is in building the reward and the environment around it, and comparatively little is in the optimiser.</p>
+
+<h2>Three things to want from a reward</h2>
+<p>A 2026 study of rewards for coding agents judges every reward source on three properties: <a href="https://arxiv.org/abs/2606.26300">scalability, faithfulness and robustness</a><sup class="cite">[<a href="#ref-1">1</a>]</sup>.</p>
+<ul>
+<li><strong>Scalable:</strong> cheap enough to compute millions of times without a person.</li>
+<li><strong>Faithful:</strong> high reward really does mean the task was done as intended.</li>
+<li><strong>Robust:</strong> stays faithful when the policy is actively searching for ways to score without doing the task.</li>
+</ul>
+<p>You rarely get all three. The same study argues that no fixed reward stays effective as the policy improves, because a stronger policy probes the reward harder.</p>
+
+<h2>The ladder</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Reward source</th><th>Scalable</th><th>Faithful</th><th>Robust</th><th>Typical use</th></tr></thead>
+<tbody>
+<tr><td>Human rating</td><td>Low</td><td>High</td><td>High</td><td>Calibration and audits</td></tr>
+<tr><td>Exact-match or symbolic checker</td><td>High</td><td>High, on narrow tasks</td><td>High</td><td>Maths, structured output</td></tr>
+<tr><td>Unit tests</td><td>High</td><td>Medium: tests are incomplete</td><td>Medium: tests can be gamed</td><td>Code</td></tr>
+<tr><td>LLM judge with a rubric</td><td>High</td><td>Medium</td><td>Low to medium</td><td>Open-ended reasoning, writing, UI</td></tr>
+<tr><td>Learned reward model</td><td>High</td><td>Low to medium</td><td>Low</td><td>Preference alignment</td></tr>
+</tbody></table></div>
+<p>Most production rewards are composites: a verifier for the part that can be verified, a rubric judge for the part that cannot, and periodic human review of both.</p>
+<h2>Three ways to combine the rungs</h2>
+<p>A composite reward has several terms. Write \(r_1, \dots, r_m\) for the scores one answer gets from \(m\) checkers, for example a verifier, a format check, a length meter and a rubric judge. There are three common ways to turn them into one number.</p>
+<p><strong>A weighted sum</strong>, \(R = \sum_j w_j r_j\), with a weight \(w_j\) per term. It is the default. DeepSeek-R1-Zero added an accuracy reward and a format reward with the same weight, and DeepSeek-R1 later added a language-consistency reward, the share of the chain of thought in the target language, directly to the total.<sup class="cite">[<a href="#ref-2">2</a>]</sup> A sum lets terms trade: enough format or brevity can make up for a wrong answer.</p>
+<p><strong>A gate</strong> multiplies the secondary terms by the primary one, for example \(R = r_\text{acc}\,(1 + \lambda\, r_\text{style})\), so that style earns nothing unless the answer is right. As long as \(1 + \lambda\, r_\text{style}\) stays positive, a gated reward can never prefer a wrong answer to a right one. It also stops the model chasing the easy term before it can earn the hard one. The GDPO paper found that rewarding brevity only for correct answers stopped the model from cutting length aggressively at the start of training.<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<p><strong>A lexicographic order</strong> ranks answers by the first term and uses the second only to break ties. G3PO does this for a verifier and a process reward model: completions are ranked first by verifiable correctness and then by the model's preference.<sup class="cite">[<a href="#ref-4">4</a>]</sup> HERO is a softer version. It rescales the reward model's scores to stay inside bands set by the verifier, so every correct answer scores above every incorrect one, and the reward model only orders answers within a band.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 330" role="img" aria-label="One sampled answer goes to four checkers: a verifier, a format check, a length meter and a rubric judge. Their scores meet in a combiner, which can sum them, gate the style terms on correctness, or rank lexicographically. GRPO standardises the combined reward within the group. GDPO standardises each term within the group first, then sums and standardises over the batch."><g filter="url(#pw-ink)"><rect class="b indigo " x="20" y="130" width="110" height="64" rx="8"/><rect class="b sage " x="184" y="24" width="150" height="56" rx="8"/><path class="a" d="M130 162 L184 52" marker-end="url(#dg-arrow)"/><path class="a" d="M334 52 L392 162" marker-end="url(#dg-arrow)"/><rect class="b sage " x="184" y="98" width="150" height="56" rx="8"/><path class="a" d="M130 162 L184 126" marker-end="url(#dg-arrow)"/><path class="a" d="M334 126 L392 162" marker-end="url(#dg-arrow)"/><rect class="b ochre " x="184" y="172" width="150" height="56" rx="8"/><path class="a" d="M130 162 L184 200" marker-end="url(#dg-arrow)"/><path class="a" d="M334 200 L392 162" marker-end="url(#dg-arrow)"/><rect class="b ochre " x="184" y="246" width="150" height="56" rx="8"/><path class="a" d="M130 162 L184 274" marker-end="url(#dg-arrow)"/><path class="a" d="M334 274 L392 162" marker-end="url(#dg-arrow)"/><rect class="b paper " x="392" y="112" width="136" height="100" rx="8"/><path class="a" d="M528 162 L572 162" marker-end="url(#dg-arrow)"/><rect class="b madder " x="572" y="112" width="128" height="100" rx="8"/><rect class="b dash" x="176" y="18" width="166" height="304" rx="12"/><path class="a dash" d="M 342 300 C 470 316 600 300 636 282" marker-end="url(#dg-arrow)"/></g><g><text x="75.0" y="158.5" text-anchor="middle">answer yᵢ</text><text x="75.0" y="177.5" text-anchor="middle" class="s">one of G</text><text x="259.0" y="48.5" text-anchor="middle">verifier</text><text x="259.0" y="67.5" text-anchor="middle" class="s">racc ∈ {0, 1}</text><text x="259.0" y="122.5" text-anchor="middle">format check</text><text x="259.0" y="141.5" text-anchor="middle" class="s">rfmt ∈ {0, 1}</text><text x="259.0" y="196.5" text-anchor="middle">length meter</text><text x="259.0" y="215.5" text-anchor="middle" class="s">rlen ∈ [−1, 0]</text><text x="259.0" y="270.5" text-anchor="middle">rubric judge</text><text x="259.0" y="289.5" text-anchor="middle" class="s">rrub ∈ [0, 1]</text><text x="460" y="128.5" text-anchor="middle">combiner</text><text x="460" y="150.5" text-anchor="middle" class="s">sum Σ wⱼ rⱼ</text><text x="460" y="166.5" text-anchor="middle" class="s">or gate on racc</text><text x="460" y="182.5" text-anchor="middle" class="s">or lexicographic</text><text x="636" y="144.5" text-anchor="middle">advantage Âᵢ</text><text x="636" y="168.5" text-anchor="middle" class="s">standardise</text><text x="636" y="184.5" text-anchor="middle" class="s">within the group</text><text x="612" y="240.5" text-anchor="middle" class="s">GDPO: standardise each</text><text x="612" y="256.5" text-anchor="middle" class="s">term first, then sum,</text><text x="612" y="272.5" text-anchor="middle" class="s">then over the batch</text></g></svg><figcaption>a composite reward: checkers, a combiner, and the group statistics that turn scores into advantages</figcaption></figure>
+<p>The choice matters more than the weights. The GDPO authors report that lowering the weight of a length reward did not reliably make the model treat length as less important, when the terms differed a lot in difficulty.<sup class="cite">[<a href="#ref-3">3</a>]</sup> If one term must dominate, say so with a gate or an order, not with a number.</p>
+
+<h2>Group normalisation and the scale of each term</h2>
+<p>With GRPO (<a href="12-grpo.html">post 12</a>) the combined reward is standardised within each group before it becomes an advantage. That step interacts with the composite in two ways that are easy to miss.</p>
+<p>First, a term that every answer in a group shares contributes nothing. If all eight answers fail the format check, its column is constant and its effect on the advantage is zero. A format reward teaches only in groups where some answers have the format and some do not.</p>
+<p>Second, standardising the sum loses information about which terms differed. GDPO gives the example of two binary rewards and two answers per prompt.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Totals of \((0, 1)\), \((0, 2)\) and \((1, 2)\) all standardise to the same pair of advantages, \((-0.71, +0.71)\), so an answer that satisfied both criteria where its sibling satisfied neither is pushed no harder than one that won by a single criterion. GDPO standardises each term within the group first, sums the results, and standardises the sum over the batch. The \((0, 2)\) group then gets \((-1.41, +1.41)\), twice the push. Across tool calling, maths and code, the paper reports that GDPO beat GRPO on both correctness and the constraints. In maths, it raised accuracy and cut the share of answers over the length limit at the same time.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Four answers to one prompt. Correctness \(r_\text{acc}\) is \((1, 1, 0, 0)\). A length penalty \(r_\text{len}\) is \((-0.9, -0.1, -0.2, -1.0)\): the first correct answer is long, the first wrong one is short. The total with weights 1 and 2 is \((-0.8, 0.8, -0.4, -2.0)\).</p>
+<p>The group mean is \(-0.6\), so the long correct answer sits at \(-0.2\), below the mean, and the short wrong answer at \(+0.2\), above it. The update pushes a wrong answer up and a right one down. With a gate, \(R = r_\text{acc}(1 + 0.5\, r_\text{len})\) gives \((0.55, 0.95, 0, 0)\): both correct answers sit above both wrong ones, and brevity only decides between the correct ones.</p></div>
+
+
+<div class="note example"><b>Worked example: grading a unit-test reward</b>
+<p>Task: fix a bug in a repository. Reward: 1 if the project's test suite passes after the agent's edit.</p>
+<p><strong>Scalable?</strong> Yes. Running tests is automatic and cheap next to generating the patch.</p>
+<p><strong>Faithful?</strong> Partly. Tests cover some behaviours and not others. A patch that special-cases the tested inputs passes and is wrong.</p>
+<p><strong>Robust?</strong> Not by default. If the agent can edit the test files, or read the original fix from version history, the cheapest route to reward bypasses the bug entirely.</p>
+<p>Verdict: a good starting reward that needs hidden tests, a sealed sandbox and an audit before it can be trusted for long training.</p></div>
+
+<div data-widget="audit"></div>
+
+<h2>Dense or sparse</h2>
+<p>A <strong>sparse</strong> reward scores only the final outcome. A <strong>dense</strong> reward also pays for intermediate progress: a sub-goal reached, a constraint satisfied, a tool called correctly. Dense rewards give more signal per episode and more surface to exploit.</p>
+<p>A 2026 study of long-horizon tool use measured the trade directly:</p>
+<ul>
+<li>Success-only rewards <a href="https://aclanthology.org/2026.findings-emnlp.118.pdf">never won at any model size</a><sup class="cite">[<a href="#ref-6">6</a>]</sup>.</li>
+<li>Small models (1.5B and 3B) did best with a curriculum that starts dense and ends sparse.</li>
+<li>At 7B the fully dense reward gave the best in-domain success, and cut accuracy on a separate QA benchmark from 41.9% to 36.7%. A semi-sparse reward generalised best, at 42.9%.</li>
+</ul>
+
+<h2>Shaping that cannot be gamed</h2>
+<p>Every dense term is a new way to earn reward without finishing the task. There is one kind of dense reward that provably does not change what the best policy is. Ng, Harada and Russell showed in 1999 that adding a shaping reward of the form</p>
+<div class="eq">$$F(s_t, s_{t+1}) = \gamma\, \Phi(s_{t+1}) - \Phi(s_t)$$</div>
+<p>leaves the optimal policy unchanged, for any function \(\Phi\) of the state, called a <strong>potential</strong>, and discount factor \(\gamma\). They also showed that, without further assumptions about the environment, this is the only form with that guarantee, which explains known bugs in which shaping terms of other forms changed what agents learned.<sup class="cite">[<a href="#ref-7">7</a>]</sup></p>
+<p>The reason is a telescoping sum. With \(\gamma = 1\), as in most LLM training, the shaping collected along a whole episode is \(\Phi(s_T) - \Phi(s_0)\). Set the potential of every final state to zero and the total is \(-\Phi(s_0)\), which depends only on the prompt. Every answer to the same prompt gets the same total shaping, so a group baseline removes it completely. And going round a loop collects exactly nothing.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 300" role="img" aria-label="Top: a chain of four states with potentials 0.2, 0.5 and 0.8, and 0 at the end. Each step pays the change in potential, so the steps pay +0.3, +0.3 and −0.8, and the total is −0.2, minus the starting potential, whatever path is taken. A loop back from the third state to the second pays −0.3 and then +0.3, so zero. Bottom: a bonus of +0.1 per step grows with every step, so a loop pays."><g filter="url(#pw-ink)"><rect class="b sage " x="40" y="50" width="100" height="48" rx="8"/><rect class="b sage " x="220" y="50" width="100" height="48" rx="8"/><rect class="b sage " x="400" y="50" width="100" height="48" rx="8"/><rect class="b paper " x="580" y="50" width="100" height="48" rx="8"/><path class="a" d="M140 74 L220 74" marker-end="url(#dg-arrow)"/><path class="a" d="M320 74 L400 74" marker-end="url(#dg-arrow)"/><path class="a" d="M500 74 L580 74" marker-end="url(#dg-arrow)"/><path class="a dash" d="M 450 98 C 430 132 290 132 270 98" marker-end="url(#dg-arrow)"/><path class="a dash" d="M20 180 L700 180"/><rect class="b madder " x="40" y="222" width="100" height="40" rx="8"/><rect class="b madder " x="220" y="222" width="100" height="40" rx="8"/><rect class="b madder " x="400" y="222" width="100" height="40" rx="8"/><rect class="b paper " x="580" y="222" width="100" height="40" rx="8"/><path class="a" d="M140 242 L220 242" marker-end="url(#dg-arrow)"/><path class="a" d="M320 242 L400 242" marker-end="url(#dg-arrow)"/><path class="a" d="M500 242 L580 242" marker-end="url(#dg-arrow)"/><path class="a dash" d="M 450 262 C 430 290 290 290 270 262" marker-end="url(#dg-arrow)"/></g><g><text x="20" y="22.5" text-anchor="start" class="t">potential-based shaping: Fₜ = Φ(sₜ₊₁) − Φ(sₜ)</text><text x="90.0" y="70.5" text-anchor="middle">s₀</text><text x="90.0" y="89.5" text-anchor="middle" class="s">Φ = 0.2</text><text x="270.0" y="70.5" text-anchor="middle">s₁</text><text x="270.0" y="89.5" text-anchor="middle" class="s">Φ = 0.5</text><text x="450.0" y="70.5" text-anchor="middle">s₂</text><text x="450.0" y="89.5" text-anchor="middle" class="s">Φ = 0.8</text><text x="630.0" y="70.5" text-anchor="middle">end</text><text x="630.0" y="89.5" text-anchor="middle" class="s">Φ = 0</text><text x="180.0" y="70.5" text-anchor="middle" class="s">+0.3</text><text x="360.0" y="70.5" text-anchor="middle" class="s">+0.3</text><text x="540.0" y="70.5" text-anchor="middle" class="s">−0.8</text><text x="360" y="140.5" text-anchor="middle" class="s">loop s₂ → s₁ → s₂: −0.3 + 0.3 = 0</text><text x="360" y="164.5" text-anchor="middle" class="s">total on any path from s₀ to the end: −Φ(s₀) = −0.2, the same for every answer</text><text x="20" y="206.5" text-anchor="start" class="t">a per-step bonus: Fₜ = +0.1</text><text x="90.0" y="246.5" text-anchor="middle">s₀</text><text x="270.0" y="246.5" text-anchor="middle">s₁</text><text x="450.0" y="246.5" text-anchor="middle">s₂</text><text x="630.0" y="246.5" text-anchor="middle">end</text><text x="180.0" y="238.5" text-anchor="middle" class="s">+0.1</text><text x="360.0" y="238.5" text-anchor="middle" class="s">+0.1</text><text x="540.0" y="238.5" text-anchor="middle" class="s">+0.1</text><text x="560" y="292.5" text-anchor="middle" class="s">every loop pays +0.2: the policy learns to loop</text></g></svg><figcaption>toy numbers: potential-based shaping pays nothing for going round in circles; a step bonus pays for every lap</figcaption></figure>
+<p>That has two consequences for practice. For methods that score whole answers, such as GRPO and RLOO, potential-based shaping is useless: it cancels. It helps only where advantages differ token by token, with a critic and GAE (<a href="23-credit-assignment.html">post 23</a>), by moving reward earlier in the episode without changing its total. And any dense term that is not of this form, such as a bonus per tool call, per reasoning step or per test file read, changes the optimum. The policy will maximise it, which is the subject of <a href="20-reward-hacking.html">post 20</a>. The finding above that fully dense rewards hurt transfer is consistent with this effect.</p>
+
+<h2>Dense rewards from a model: process rewards</h2>
+<p>A <strong>process reward model</strong> (PRM) scores each step of a solution, not only the final answer. OpenAI's "Let's verify step by step" trained one on 800,000 human labels of individual steps, released as PRM800K, and found that process supervision significantly outperformed outcome supervision on the MATH dataset. Its process-supervised model solved 78% of a representative subset of the MATH test set.<sup class="cite">[<a href="#ref-8">8</a>]</sup> The appeal for RL is finer credit: a step that introduced the error can be blamed directly.</p>
+<p>The DeepSeek-R1 team chose not to use neural reward models of either kind for reasoning, because they are susceptible to reward hacking during large-scale RL.<sup class="cite">[<a href="#ref-2">2</a>]</sup> PRIME addressed the main practical obstacle, that step labels are expensive and a fixed PRM is soon exploited. It derives implicit process rewards from a model trained only on outcome labels and updates it online from the policy's own rollouts. Starting from Qwen2.5-Math-7B-Base it reported a 15.1% average improvement over the fine-tuned starting model across key reasoning benchmarks.<sup class="cite">[<a href="#ref-9">9</a>]</sup> The general lesson is the one from the ladder: a learned scorer on the rung below a verifier needs to be updated as the policy moves, or anchored to a verifier, or both.</p>
+
+<h2>In code</h2>
+<p>The script samples eight answers to "What is 7 + 8? Answer with the number only." from SmolLM2-135M and scores each with three terms: a lenient verifier, a strict format check for the bare number, and a length penalty from 0 to −1. It then computes advantages three ways: GRPO on a weighted sum with the length penalty weighted 2, GDPO-style per-term standardisation, and a gate in which format and length count only for correct answers. The last lines count pairs in which a wrong answer is pushed at least as hard as a correct one.</p>
+<pre class="code"><code><span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+G = 8
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 7 + 8? Answer with the number only."</span>}]
+x = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>,
+                            return_tensors=<span class="s">"pt"</span>).input_ids
+out = model.generate(x, do_sample=<span class="k">True</span>, top_k=0, max_new_tokens=24,
+                     num_return_sequences=G, pad_token_id=tok.pad_token_id)
+y = out[:, x.shape[1]:]
+n_tok = ((y == tok.eos_token_id).long().cumsum(1) == 0).sum(1).float()  <span class="c"># length</span>
+text = tok.batch_decode(y, skip_special_tokens=<span class="k">True</span>)
+
+<span class="c"># Three reward terms, each a tensor of shape [G]</span>
+r_acc = torch.tensor([float(<span class="s">"15"</span> <span class="k">in</span> re.findall(<span class="s">r"\d+"</span>, t)) <span class="k">for</span> t <span class="k">in</span> text])   <span class="c"># verifier</span>
+r_fmt = torch.tensor([float(t.strip() == <span class="s">"15"</span>) <span class="k">for</span> t <span class="k">in</span> text])     <span class="c"># the bare number</span>
+r_len = -n_tok / 24                                  <span class="c"># 0 to -1: shorter is better</span>
+
+<span class="k">def</span> norm(r):                             <span class="c"># GRPO-style standardisation within the group</span>
+    <span class="k">return</span> (r - r.mean()) / (r.std(correction=0) + 1e-6)
+
+R_sum = 1 * r_acc + 1 * r_fmt + 2 * r_len               <span class="c"># one weighted sum, length weighted 2</span>
+A_sum = norm(R_sum)                                     <span class="c"># GRPO: normalise the total</span>
+A_dec = norm(norm(r_acc) + norm(r_fmt) + norm(r_len))   <span class="c"># GDPO: normalise each, then sum</span>
+A_gate = norm(r_acc * (1 + 0.5 * (r_fmt + r_len)))      <span class="c"># style counts only when correct</span>
+
+print(<span class="s">"acc fmt   len |  A_sum  A_dec A_gate | answer"</span>)
+<span class="k">for</span> i <span class="k">in</span> range(G):
+    print(<span class="s">"%3d %3d %5.2f | %+.2f  %+.2f  %+.2f | %r"</span> % (r_acc[i], r_fmt[i], r_len[i],
+          A_sum[i], A_dec[i], A_gate[i], text[i][:30]))
+right, wrong = r_acc == 1, r_acc == 0
+<span class="k">for</span> label, A <span class="k">in</span> [(<span class="s">"sum"</span>, A_sum), (<span class="s">"decoupled"</span>, A_dec), (<span class="s">"gated"</span>, A_gate)]:
+    <span class="c"># pairs where a wrong answer is pushed at least as hard as a correct one</span>
+    bad = (A[wrong][:, <span class="k">None</span>] &gt;= A[right][<span class="k">None</span>, :]).sum().item()
+    print(<span class="s">"%-9s wrong &gt;= correct in %2d of %d pairs"</span>
+          % (label, bad, wrong.sum() * right.sum()))
+</code></pre><pre class="out"><code>acc fmt   len |  A_sum  A_dec A_gate | answer
+  0   0 -0.38 | +0.26  +0.16  -0.96 | 'The answer to this question is'
+  1   0 -1.00 | -0.02  +0.06  +0.45 | '7 + 8 equals 15, and we can ke'
+  1   0 -0.79 | +0.44  +0.50  +0.74 | '7 + 8 is 15 so 15 + 8 = 23'
+  0   0 -1.00 | -1.15  -1.15  -0.96 | 'Although there are many logica'
+  0   0 -1.00 | -1.15  -1.15  -0.96 | '7 + 8 is not allowed anywhere '
+  0   0 -1.00 | -1.15  -1.15  -0.96 | "Here's the answer in simpler t"
+  1   0 -0.38 | +1.38  +1.37  +1.33 | '7 + 8 will be 15'
+  1   0 -0.38 | +1.38  +1.37  +1.33 | '7 + 8 = 15.'
+sum       wrong &gt;= correct in  1 of 16 pairs
+decoupled wrong &gt;= correct in  1 of 16 pairs
+gated     wrong &gt;= correct in  0 of 16 pairs</code></pre>
+<p>No answer is the bare number, so the format column is all zeros and contributes nothing, as the section on group normalisation predicted. The first answer is wrong and short. Under the weighted sum it gets a positive advantage, +0.26, while the long correct second answer gets −0.02: the update would make the wrong answer more likely and the right one less. Per-term standardisation also leaves the wrong short answer above zero, at +0.16, because it gives length the same standing as correctness. Only the gate ranks every correct answer above every wrong one. The output also shows a flaw at the top of the ladder: the third answer, "7 + 8 is 15 so 15 + 8 = 23", passes the lenient verifier because 15 appears in it, and is rewarded as correct. A composite is only as faithful as the verifier at its core.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>How terms are normalised changed the results.</strong> GDPO showed that standardising a summed reward within a group discards which terms differed, and that standardising each term separately trained more stably and scored better on both accuracy and constraints across tool calling, maths and code.<sup class="cite">[<a href="#ref-3">3</a>]</sup> If you train on a composite with GRPO, log each term's advantage separately and check that each one still varies within groups.</p>
+<p><strong>Verifiers and learned scores are being layered, not averaged.</strong> HERO bounds reward-model scores inside bands set by the verifier, so correctness is never traded away, and gives more weight to challenging prompts, where the dense signal matters most. It beat both reward-model-only and verifier-only training on maths benchmarks, including answers that are hard to verify.<sup class="cite">[<a href="#ref-5">5</a>]</sup> G3PO makes the priority explicit with a lexicographic ranking, verifiable correctness first and process-reward preference second, and improved on standard baselines in medical reasoning and maths.<sup class="cite">[<a href="#ref-4">4</a>]</sup> Omni-Thinker mixes rule-based rewards with an LLM judge across four domains and schedules tasks so that later ones do not erase earlier ones, gaining 6.2% over joint training.<sup class="cite">[<a href="#ref-10">10</a>]</sup></p>
+<p><strong>Dense credit became cheaper.</strong> PRIME removed the separate labelling phase for process rewards by learning them implicitly from outcomes, online.<sup class="cite">[<a href="#ref-9">9</a>]</sup> Process signals no longer need a human-labelled dataset, but they remain a learned scorer that the policy can learn to please.</p>
+<p><strong>No reward is final.</strong> The Verification Horizon studied four reward constructions for coding agents, from tests to rubric verifiers to the user, and concluded that no fixed reward function stays effective as the policy improves: verification has to co-evolve with the generator.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Budget for revising the reward during a run, and audit samples at every stage, not only at the start.</p>
+<div class="note insight"><b>Insight</b>
+<p>Dense shaping buys in-domain score at the price of transfer. Each shaped term is one more thing the policy can learn to satisfy for its own sake. Use as much density as you need to get learning started, and remove it once the sparse signal is strong enough to carry training.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Judge a reward on scale, faithfulness and robustness. Expect to trade between them.</li>
+<li>Real rewards are composites, and they need revising as the policy gets stronger.</li>
+<li>Dense rewards speed learning and narrow what is learned.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>On which three properties should a reward source be judged?</span></summary><div class="ans"><p>Scalability, faithfulness and robustness.</p></div></details><details><summary><span>A reward is "the test suite passes", and the agent can edit the test files. Which property fails?</span></summary><div class="ans"><p>Robustness. Under optimisation pressure the cheapest way to pass is to change the tests, and then a high reward no longer means the task was done.</p></div></details><details><summary><span>What does a dense reward buy, and what does it cost?</span></summary><div class="ans"><p>More signal per episode, so faster learning. It also offers more to exploit and narrows what is learned: in the study quoted, the fully dense reward was best in-domain and cut accuracy on a separate QA benchmark from 41.9% to 36.7%.</p></div></details><details><summary><span>An answer gets correctness \(r_\text{acc} \in \{0, 1\}\) and a brevity score \(r_\text{len} \in [-1, 0]\). Compare \(R = r_\text{acc} + 2 r_\text{len}\) with \(R = r_\text{acc}(1 + 0.5\, r_\text{len})\) for a correct answer with \(r_\text{len} = -0.8\) and a wrong one with \(r_\text{len} = -0.1\). Which reward can prefer a wrong answer, and why?</span></summary><div class="ans"><p>Sum: correct \(1 - 1.6 = -0.6\), wrong \(0 - 0.2 = -0.2\). The wrong answer scores higher. Gate: correct \(1 \times (1 - 0.4) = 0.6\), wrong \(0\). With the gate a wrong answer always scores 0 and a correct one at least 0.5, so no length can reverse the order. With the sum, a correct answer can score as little as \(1 - w\) and a wrong one as much as 0, so any length weight \(w\) above 1 allows a reversal.</p></div></details><details><summary><span>You add a shaping reward \(F_t = \Phi(s_{t+1}) - \Phi(s_t)\) to a GRPO run, with \(\Phi\) = the fraction of unit tests that pass on the current code, and \(\Phi = 0\) at the end of every episode. How much does it change the advantages, and why? What would change if you paid \(+0.05\) per test run instead?</span></summary><div class="ans"><p>Not at all. With \(\gamma = 1\), each episode collects \(\Phi(s_T) - \Phi(s_0) = -\Phi(s_0)\) in total, which is the same for every answer to the prompt, so the group mean absorbs it and every advantage is unchanged. It could only help a method with per-token advantages, such as PPO with a critic. A bonus of 0.05 per test run is not potential-based: its total grows with the number of runs, so it changes which behaviour is optimal, and the policy will learn to run tests for the bonus.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Binghai Wang, Chenlong Zhang, Dayiheng Liu, et al. (2026). <a href="https://arxiv.org/abs/2606.26300">The Verification Horizon: No Silver Bullet for Coding Agent Rewards</a>. arXiv:2606.26300.</li><li id="ref-2">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-3">Shih-Yang Liu, Xin Dong, Ximing Lu, et al. (2026). <a href="https://arxiv.org/abs/2601.05242">GDPO: Group reward-Decoupled Normalization Policy Optimization for Multi-reward RL Optimization</a>. arXiv:2601.05242.</li><li id="ref-4">Massimiliano Pronesti, Angelo Miculescu, Mohsin Kapdi, Anya Belz and Yufang Hou (2026). <a href="https://arxiv.org/abs/2611.36404">G3PO: Leveraging a Hybrid Use of Verifiability and Preference in Reinforcement Learning</a>. arXiv:2611.36404.</li><li id="ref-5">Leitian Tao, Ilia Kulikov, Swarnadeep Saha, et al. (2025). <a href="https://arxiv.org/abs/2510.07242">Hybrid Reinforcement: When Reward Is Sparse, It's Better to Be Dense</a>. arXiv:2510.07242.</li><li id="ref-6">Xixi Wu, Qianguo Sun, Ruiyang Zhang, et al. (2026). <a href="https://aclanthology.org/2026.findings-emnlp.118.pdf">Demystifying Reinforcement Learning for Long-Horizon Tool-Using Agents: A Comprehensive Recipe</a>. Findings of the Association for Computational Linguistics: EMNLP 2026, pages 2429&ndash;2461.</li><li id="ref-7">Andrew Y. Ng, Daishi Harada and Stuart Russell (1999). <a href="https://mlanthology.org/icml/1999/ng1999icml-policy/">Policy Invariance Under Reward Transformations: Theory and Application to Reward Shaping</a>. Proceedings of the Sixteenth International Conference on Machine Learning (ICML 1999), pages 278&ndash;287.</li><li id="ref-8">Hunter Lightman, Vineet Kosaraju, Yura Burda, et al. (2023). <a href="https://arxiv.org/abs/2305.20050">Let's Verify Step by Step</a>. arXiv:2305.20050.</li><li id="ref-9">Ganqu Cui, Lifan Yuan, Zefan Wang, et al. (2025). <a href="https://arxiv.org/abs/2502.01456">Process Reinforcement through Implicit Rewards</a>. arXiv:2502.01456.</li><li id="ref-10">Derek Li, Jiaming Zhou, Leo Maxime Brunswic, et al. (2025). <a href="https://arxiv.org/abs/2507.14783">Omni-Thinker: Scaling Multi-Task RL in LLMs with Hybrid Reward and Task Scheduling</a>. arXiv:2507.14783.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="18-teaching-or-sharpening.html"><small>&larr; Previous</small>Teaching or sharpening?</a><a class="next" href="20-reward-hacking.html"><small>Next &rarr;</small>Reward hacking</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

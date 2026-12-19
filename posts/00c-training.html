@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a language model is trained | Field notes on RL for LLMs</title>
+<meta name="description" content="Pretraining and fine-tuning do one thing: raise the probability of the token that actually came next.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 0 &middot; The short version</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<h4>Part 0 &middot; The short version</h4>
+<a href="00a-tokens.html"><span>P1</span>Tokens in, probabilities out</a>
+<a href="00b-generation.html"><span>P2</span>Generating text, one token at a time</a>
+<a href="00c-training.html" class="here" aria-current="page"><span>P3</span>How a language model is trained</a>
+<h4>Part A &middot; Text into vectors</h4>
+<a href="l01-tokenisation.html"><span>L01</span>Tokenisation: text into integers</a>
+<a href="l02-embeddings.html"><span>L02</span>Embeddings: from token ids to vectors and back</a>
+<h4>Part B &middot; Attention</h4>
+<a href="l03-attention.html"><span>L03</span>Self-attention from scratch</a>
+<a href="l04-heads.html"><span>L04</span>Attention heads: many queries, fewer keys</a>
+<a href="l05-positions.html"><span>L05</span>Position encodings</a>
+<a href="l06-rope.html"><span>L06</span>RoPE: rotary position embeddings</a>
+<h4>Part C &middot; The block and the stack</h4>
+<a href="l07-block.html"><span>L07</span>The transformer block: residuals, norms and the MLP</a>
+<a href="l08-architectures.html"><span>L08</span>Encoder, decoder, or both</a>
+<a href="l09-scale.html"><span>L09</span>Parameters, compute and scale</a>
+<h4>Part D &middot; Running and training</h4>
+<a href="l10-inference.html"><span>L10</span>Inference: the cache, and the cost of a token</a>
+<a href="l11-long-context.html"><span>L11</span>Long context</a>
+<a href="l12-pretraining.html"><span>L12</span>Pretraining: one loss, trillions of tokens</a>
+<a href="l13-finetuning.html"><span>L13</span>Fine-tuning: from base model to assistant</a>
+<h4 class="track">RL for LLMs</h4>
+<a class="other" href="../index.html#rl"><span>&rarr;</span>All 30 posts</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Before RL &middot; Part 0 &middot; Primer 3 of 3</div><h1>How a language model is trained</h1><p class="lede">Pretraining and fine-tuning do one thing: raise the probability of the token that actually came next.</p><div class="meta"><span>8 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="00c-training" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot points at a board of written lines, two ticked and one crossed"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="335" cy="115" rx="125" ry="70" transform="rotate(0 335 115)"/><ellipse class="wash w-ochre" cx="100" cy="190" rx="80" ry="45" transform="rotate(0 100 190)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="230" y="50" width="210" height="130" rx="6"/><path class="ink" d="M250 180 L240 236 M420 180 L430 236"/><path class="ink thin" d="M248 82 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0"/><path class="ink thin" d="M248 114 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0"/><path class="ink thin" d="M248 146 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0"/><g transform="translate(414 80) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><g transform="translate(414 112) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><g transform="translate(414 146) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><g transform="translate(150 236) rotate(0) scale(1.05)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M30 214 L60 208 L90 214 L90 234 L60 228 L30 234 Z M60 208 L60 228"/></g></svg></div><figcaption>predict the next word, check, adjust, repeat</figcaption></figure><h2>One loss for almost everything</h2>
+<p>Take any piece of text. Hide the next token at every position and ask the model to predict it. Wherever the model gave the true token a low probability, change the weights so that probability goes up. That is the whole of language-model training before RL.</p>
+<p>The loss is the cross-entropy: the average negative log-probability of the true next token.</p>
+<div class="eq">$$\mathcal{L}(\theta) = -\frac{1}{T}\sum_{t=1}^{T} \log \pi_\theta\big(y_t \mid y_{&lt;t}\big)$$</div>
+<p>A loss of zero would mean the model gave probability 1 to every token that actually came next.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>The true next token is <code>Paris</code> and the model gives it probability 0.25. The loss at this position is \(-\ln 0.25 = 1.386\).</p>
+<p>After some training the model gives it 0.40. The loss falls to \(-\ln 0.40 = 0.916\).</p>
+<p>A model that knew nothing and spread its guess evenly over 50,000 tokens would score \(\ln 50{,}000 = 10.8\).</p>
+<p>Exponentiating a loss gives the perplexity. A loss of 1.386 is a perplexity of 4: the model is as unsure as if it were choosing evenly among four tokens.</p></div>
+
+<div data-widget="xent"></div>
+
+<div class="note insight"><b>Insight</b>
+<p>For one prediction, a gradient step changes the logits by "one-hot minus probabilities": the true token goes up, and every other token goes down in proportion to what it held. Keep that shape in mind. <a href="03-policy-gradient.html">Post 03</a> finds the same expression, multiplied by a reward.</p></div>
+
+
+<h2>One training step</h2>
+<p>Training repeats four operations a very large number of times:</p>
+<ol>
+<li><strong>Forward.</strong> Run the model on a batch of text and get a probability for the next token at every position.</li>
+<li><strong>Loss.</strong> Average \(-\log\) of the probability given to each true next token.</li>
+<li><strong>Backward.</strong> Compute the gradient: for every weight, how the loss would change if that weight moved a little.</li>
+<li><strong>Step.</strong> Move every weight a small distance in the direction that lowers the loss.</li>
+</ol>
+<p>The size of that distance is set by the learning rate, a small number such as \(2 \times 10^{-5}\) for fine-tuning. Too large and training becomes unstable. Too small and it does not get anywhere.</p>
+<p>The gradient at the logits has a simple closed form. With probabilities \(p\) and true token \(y\):</p>
+<div class="eq">$$\frac{\partial \mathcal{L}}{\partial z_a} = p_a - \mathbb{1}[a = y]$$</div>
+<p>This is the "one-hot minus probabilities" of the box above, with the sign turned round because a step goes against the gradient.</p>
+<div class="note example"><b>Worked example</b>
+<p>Three tokens with logits \((2,\ 1,\ 0)\), so probabilities \((0.665,\ 0.245,\ 0.090)\). The true next token is the second. The loss is \(-\ln 0.245 = 1.408\).</p>
+<p>The gradient is \((0.665,\ 0.245 - 1,\ 0.090) = (0.665,\ -0.755,\ 0.090)\).</p>
+<p>Take one step of size 1 directly on the logits: \((2 - 0.665,\ 1 + 0.755,\ 0 - 0.090) = (1.335,\ 1.755,\ -0.090)\).</p>
+<p>The new probabilities are \((0.362,\ 0.551,\ 0.087)\). The true token went from 24.5% to 55.1% and the loss fell to 0.596. The token that held the most probability gave up the most.</p>
+<p>A toy: real training moves the weights that produce the logits, by a much smaller step, and averages over many positions.</p></div>
+<p>Plain gradient descent uses one step size for every weight. Language models are trained with Adam, which keeps a running average of each weight's gradient and of its square, and scales each weight's step by them.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The variant in general use is AdamW, which applies weight decay as a separate shrinking of the weights instead of mixing it into the gradient.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The same optimiser is used in the RL stage. Only the loss it is given changes.</p>
+<h2>Teacher forcing</h2>
+<p>During training the model does not generate anything. At each position it is given the true earlier tokens, whatever it would have written itself, and is asked only for the next one. This is called teacher forcing. It lets every position of a text be trained in one pass<sup class="cite">[<a href="#ref-3">3</a>]</sup>, which is why training is fast compared with generation.</p>
+<p>It also means the model only ever practises continuing correct text. It never practises recovering from its own mistake.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 232" role="img" aria-label="Teacher forcing. The input is the true text. The target at each position is the same text shifted one place to the left, so every position is trained in one pass."><g filter="url(#pw-ink)"><rect class="b paper " x="110" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="110" y="176" width="84" height="36" rx="8"/><path class="a" d="M152 68 L152 100" marker-end="url(#dg-arrow)"/><path class="a" d="M152 148 L152 176" marker-end="url(#dg-arrow)"/><rect class="b paper " x="210" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="210" y="176" width="84" height="36" rx="8"/><path class="a" d="M252 68 L252 100" marker-end="url(#dg-arrow)"/><path class="a" d="M252 148 L252 176" marker-end="url(#dg-arrow)"/><rect class="b paper " x="310" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="310" y="176" width="84" height="36" rx="8"/><path class="a" d="M352 68 L352 100" marker-end="url(#dg-arrow)"/><path class="a" d="M352 148 L352 176" marker-end="url(#dg-arrow)"/><rect class="b paper " x="410" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="410" y="176" width="84" height="36" rx="8"/><path class="a" d="M452 68 L452 100" marker-end="url(#dg-arrow)"/><path class="a" d="M452 148 L452 176" marker-end="url(#dg-arrow)"/><rect class="b paper " x="510" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="510" y="176" width="84" height="36" rx="8"/><path class="a" d="M552 68 L552 100" marker-end="url(#dg-arrow)"/><path class="a" d="M552 148 L552 176" marker-end="url(#dg-arrow)"/><rect class="b paper " x="610" y="32" width="84" height="36" rx="8"/><rect class="b sage " x="610" y="176" width="84" height="36" rx="8"/><path class="a" d="M652 68 L652 100" marker-end="url(#dg-arrow)"/><path class="a" d="M652 148 L652 176" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="110" y="100" width="584" height="48" rx="8"/></g><g><text x="62" y="56.5" text-anchor="middle" class="s">input</text><text x="62" y="128.5" text-anchor="middle" class="s">model</text><text x="62" y="200.5" text-anchor="middle" class="s">target</text><text x="152.0" y="54.5" text-anchor="middle">The</text><text x="152.0" y="198.5" text-anchor="middle">Blue</text><text x="252.0" y="54.5" text-anchor="middle">Blue</text><text x="252.0" y="198.5" text-anchor="middle">Nile</text><text x="352.0" y="54.5" text-anchor="middle">Nile</text><text x="352.0" y="198.5" text-anchor="middle">begins</text><text x="452.0" y="54.5" text-anchor="middle">begins</text><text x="452.0" y="198.5" text-anchor="middle">at</text><text x="552.0" y="54.5" text-anchor="middle">at</text><text x="552.0" y="198.5" text-anchor="middle">Lake</text><text x="652.0" y="54.5" text-anchor="middle">Lake</text><text x="652.0" y="198.5" text-anchor="middle">Tana</text><text x="402.0" y="120.5" text-anchor="middle">one forward pass, with the causal mask</text><text x="402.0" y="139.5" text-anchor="middle" class="s">position t sees only tokens 1 to t</text></g></svg><figcaption>the targets are the inputs shifted by one token</figcaption></figure>
+<p>This gap has a name, exposure bias. In training the model sees only true earlier tokens. In generation it sees its own, and one poor token puts it in a situation it never met in training, where errors can build up.<sup class="cite">[<a href="#ref-4">4</a>]</sup> One early answer was to stop training on single tokens and train on a score for the whole generated sequence, using the REINFORCE algorithm.<sup class="cite">[<a href="#ref-5">5</a>]</sup> That 2015 idea is, in outline, the RL stage of today: let the model write the whole response itself, then score what it wrote.</p>
+
+
+<h2>Three stages</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Stage</th><th>Data</th><th>What the model gains</th></tr></thead>
+<tbody>
+<tr><td>Pretraining</td><td>A very large body of general text</td><td>Language, facts and patterns of reasoning</td></tr>
+<tr><td>Supervised fine-tuning (SFT)</td><td>Prompts paired with good responses, far fewer of them</td><td>Following instructions in a chat format</td></tr>
+<tr><td>Reinforcement learning</td><td>Prompts and a way to score answers</td><td>Better outcomes, where the first two give likely text</td></tr>
+</tbody></table></div>
+<p>The first two stages use the same cross-entropy loss. Only the data changes. The third stage changes the loss, and it is the subject of everything that follows.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 196" role="img" aria-label="Three stages of training in order: pretraining on general text, supervised fine-tuning on prompt and response pairs, then reinforcement learning on prompts with a scorer. The first two share the cross-entropy loss."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="40" width="196" height="62" rx="8"/><rect class="b ochre " x="262" y="40" width="196" height="62" rx="8"/><rect class="b sage " x="504" y="40" width="196" height="62" rx="8"/><path class="a" d="M216 71 L262 71" marker-end="url(#dg-arrow)"/><path class="a" d="M458 71 L504 71" marker-end="url(#dg-arrow)"/><path class="a" d="M20 132 L458 132"/><path class="a" d="M20 124 L20 132"/><path class="a" d="M458 124 L458 132"/><path class="a" d="M504 132 L700 132"/><path class="a" d="M504 124 L504 132"/><path class="a" d="M700 124 L700 132"/></g><g><text x="118.0" y="67.5" text-anchor="middle">Pretraining</text><text x="118.0" y="86.5" text-anchor="middle" class="s">general text, by far the most data</text><text x="360.0" y="67.5" text-anchor="middle">Supervised fine-tuning</text><text x="360.0" y="86.5" text-anchor="middle" class="s">prompts with good responses</text><text x="602.0" y="67.5" text-anchor="middle">Reinforcement learning</text><text x="602.0" y="86.5" text-anchor="middle" class="s">prompts and a way to score</text><text x="239" y="158.5" text-anchor="middle" class="s">same loss: cross-entropy on the next token</text><text x="602" y="158.5" text-anchor="middle" class="s">new loss: built from rewards</text></g></svg><figcaption>three stages: the data changes twice, the loss changes once</figcaption></figure>
+<p>The stages differ enormously in scale. The family of small models used for the code on this site was pretrained on about 11 trillion tokens, in several stages that mix web text with mathematics, code and instruction data.<sup class="cite">[<a href="#ref-6">6</a>]</sup> Fine-tuning sets are smaller by many orders of magnitude.</p>
+
+<h2>Supervised fine-tuning, concretely</h2>
+<p>An SFT example is a conversation: a prompt and a good response. It is turned into one token sequence by the model's chat template, which wraps each turn in special tokens. For the small model used here:</p>
+<pre><code>&lt;|im_start|&gt;user
+Where does the Blue Nile begin?&lt;|im_end|&gt;
+&lt;|im_start|&gt;assistant
+At Lake Tana, in Ethiopia.&lt;|im_end|&gt;</code></pre>
+<p>The loss is the same cross-entropy, with one change. It is usually computed only on the assistant's tokens. The user's tokens are still input, but their positions are left out of the average, since the aim is to learn to answer, not to learn to write questions. In PyTorch this is done by setting the label at those positions to \(-100\), which the loss function skips.</p>
+<p>Note the last token of the response. The model is trained to produce the end-of-turn token after a complete answer. This is where it learns to stop (<a href="00b-generation.html">primer 2</a>).</p>
+<p>SFT gives RL its starting point. An RL run needs a model that already answers in the right format and is right some of the time, because a group of attempts that all fail gives no signal (<a href="13-dead-groups-entropy.html">post 13</a>).</p>
+
+
+<h2>Fine-tuning without moving every weight</h2>
+<p>Updating billions of weights is expensive. LoRA<sup class="cite">[<a href="#ref-7">7</a>]</sup> freezes the model and trains a pair of small matrices beside each chosen weight matrix. Their product is added to the frozen weights. The trainable part is typically well under one percent of the model, and it can be stored and shipped as a small file. That matters again in <a href="26-engineering.html">post 26</a>.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 240" role="img" aria-label="LoRA. The input goes through the frozen weight matrix W and, beside it, through two small trainable matrices A and B. The two results are added."><g filter="url(#pw-ink)"><rect class="b paper " x="30" y="92" width="90" height="48" rx="8"/><rect class="b indigo " x="250" y="30" width="220" height="56" rx="8"/><rect class="b sage " x="180" y="150" width="140" height="56" rx="8"/><rect class="b sage " x="420" y="150" width="140" height="56" rx="8"/><circle class="b paper" cx="600" cy="116" r="15"/><rect class="b paper " x="650" y="92" width="56" height="48" rx="8"/><path class="a" d="M120 106 L150 106 L150 58 L250 58" marker-end="url(#dg-arrow)"/><path class="a" d="M120 126 L150 126 L150 178 L180 178" marker-end="url(#dg-arrow)"/><path class="a" d="M320 178 L420 178" marker-end="url(#dg-arrow)"/><path class="a" d="M470 58 L600 58 L600 101" marker-end="url(#dg-arrow)"/><path class="a" d="M560 178 L600 178 L600 131" marker-end="url(#dg-arrow)"/><path class="a" d="M615 116 L650 116" marker-end="url(#dg-arrow)"/></g><g><text x="75.0" y="112.5" text-anchor="middle">input x</text><text x="75.0" y="131.5" text-anchor="middle" class="s">576 numbers</text><text x="360.0" y="54.5" text-anchor="middle">W, frozen</text><text x="360.0" y="73.5" text-anchor="middle" class="s">576 × 576 = 331,776 weights</text><text x="250.0" y="174.5" text-anchor="middle">A, trained</text><text x="250.0" y="193.5" text-anchor="middle" class="s">8 × 576 = 4,608</text><text x="490.0" y="174.5" text-anchor="middle">B, trained</text><text x="490.0" y="193.5" text-anchor="middle" class="s">576 × 8 = 4,608</text><text x="600" y="125.5" text-anchor="middle" class="h">+</text><text x="678.0" y="120.5" text-anchor="middle">out</text><text x="370.0" y="166.5" text-anchor="middle" class="s">8 numbers</text><text x="360" y="232.5" text-anchor="middle" class="s">B starts at zero, so training begins from exactly the frozen model</text></g></svg><figcaption>LoRA on one 576 by 576 matrix of the small model: 9,216 trained weights beside 331,776 frozen ones</figcaption></figure>
+<p>In symbols, a layer that computed \(Wx\) now computes</p>
+<div class="eq">$$Wx + \frac{\alpha}{r}\, B A x$$</div>
+<p>where \(r\) is the rank, the small inner size, and \(\alpha\) a fixed scale. \(A\) starts random and \(B\) starts at zero, so the added term is zero at first and the model begins exactly where the frozen one is.</p>
+<div class="note example"><b>Worked example</b>
+<p>The small model has 30 layers of width 576. Put rank-8 adapters on two matrices in each layer's attention.</p>
+<p>The query projection maps 576 numbers to 576: \(A\) is \(8 \times 576\) and \(B\) is \(576 \times 8\). That is \(4{,}608 + 4{,}608 = 9{,}216\) weights.</p>
+<p>The value projection maps 576 to 192, because this model shares value heads (<a href="l04-heads.html">post L04</a>): \(4{,}608 + 192 \times 8 = 6{,}144\) weights.</p>
+<p>Per layer \(9{,}216 + 6{,}144 = 15{,}360\). Over 30 layers, \(460{,}800\). The model has 134,515,008 weights, so 0.34% of them train. The code below confirms the count.</p></div>
+<p>After training, \(BA\) can be added into \(W\) once, so the adapted model runs at the same speed as the original. Or it can be kept apart, so that many adapters share one copy of the base model.</p>
+
+
+<h2>What imitation cannot do</h2>
+<p>Cross-entropy needs the right answer written out, token by token. It cannot use a signal such as "the tests passed" or "the customer was satisfied", because those are facts about an outcome. They are not strings to copy. And a model trained only to copy cannot become better than what it copies. <a href="01-why-rl.html">Post 01</a> starts from exactly there.</p>
+
+
+<h2>In code</h2>
+<p>The loss by hand, one optimiser step, and the LoRA count, on the small model:</p>
+<pre class="code"><code><span class="c"># The training loss by hand, one optimiser step, and what LoRA leaves trainable.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> peft <span class="k">import</span> LoraConfig, get_peft_model
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+ids = tok(<span class="s">"The Blue Nile begins at Lake Tana."</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+T = ids.shape[1]
+
+logits = model(ids).logits[0]                      <span class="c"># row t predicts token t + 1</span>
+logp = logits[:-1].log_softmax(-1)                 <span class="c"># so drop the last row ...</span>
+true_next = ids[0, 1:]                             <span class="c"># ... and the first token has no prediction</span>
+loss = -logp[torch.arange(T - 1), true_next].mean()
+print(<span class="s">f"</span><span class="s">by hand </span>{loss:<span class="s">.4f</span>}<span class="s">   library </span>{model(ids, labels=ids).loss:<span class="s">.4f</span>}<span class="s">"</span>
+      <span class="s">f"</span><span class="s">   perplexity </span>{loss.exp():<span class="s">.1f</span>}<span class="s">"</span>)
+
+opt = torch.optim.AdamW(model.parameters(), lr=2e-5)
+loss.backward()                                    <span class="c"># one gradient step on this one sentence</span>
+opt.step()
+<span class="k">with</span> torch.no_grad():
+    print(<span class="s">f"</span><span class="s">after one step </span>{model(ids, labels=ids).loss:<span class="s">.4f</span>}<span class="s">"</span>)
+
+total = sum(p.numel() <span class="k">for</span> p <span class="k">in</span> model.parameters())
+lora = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, target_modules=[<span class="s">"q_proj"</span>, <span class="s">"v_proj"</span>]))
+train = sum(p.numel() <span class="k">for</span> p <span class="k">in</span> lora.parameters() <span class="k">if</span> p.requires_grad)
+print(<span class="s">f"</span><span class="s">LoRA rank 8 on q_proj and v_proj: </span>{train:<span class="s">,</span>}<span class="s"> of </span>{total:<span class="s">,</span>}<span class="s"> weights train (</span>{train / total:<span class="s">.2%</span>}<span class="s">)</span><span class="s">"</span>)
+</code></pre><pre class="out"><code>by hand 4.6069   library 4.6069   perplexity 100.2
+after one step 3.5205
+LoRA rank 8 on q_proj and v_proj: 460,800 of 134,515,008 weights train (0.34%)</code></pre>
+<p>The hand-written loss matches the library's to four decimals. A loss of 4.61 is a perplexity of about 100: this small model finds the sentence fairly surprising. One step on this one sentence brings the loss to 3.52. That is memorising, not learning, since the step was fitted to the very sentence it is tested on. Real training takes each step on a fresh batch, and judges progress on text the model has not been trained on.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p>The line between the second and third stage has blurred. A 2026 survey of post-training argues that SFT and RL, often treated as separate methods, are closely connected, and reports a rapid shift towards pipelines that mix the two.<sup class="cite">[<a href="#ref-8">8</a>]</sup> DeepSeek-R1 is the familiar example: its main model alternates SFT and RL stages.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p>What RL changes inside the model turns out to be narrow. One 2025 study compared weights before and after RL fine-tuning across several algorithms and model families, and reports that RL changed only a small subnetwork, typically 5 to 30% of the weights, with no sparsity constraint asking for it.<sup class="cite">[<a href="#ref-10">10</a>]</sup> The author's explanation is that RL operates close to the model's original distribution and needs only targeted changes, which fits the trust-region view in <a href="05-trust-regions.html">post 05</a>.</p>
+<p>The order of the stages matters too. Supervised fine-tuning applied <em>after</em> RL, to teach a reasoning model a new domain, can overwrite the reasoning that RL produced. One 2026 method restricts LoRA updates to directions that reasoning activations do not use, and reports that reasoning accuracy stays near its level before fine-tuning.<sup class="cite">[<a href="#ref-11">11</a>]</sup></p>
+<p>LoRA itself is better understood than it was. It does not find the same solution as full fine-tuning: an analysis of the trained weight matrices found that LoRA adds new high-ranking singular vectors, which full fine-tuning does not, and tied them to forgetting.<sup class="cite">[<a href="#ref-12">12</a>]</sup> And the rank, which practitioners usually pick by habit, has a 2026 theory arguing that the right rank depends on the data and not on the model alone.<sup class="cite">[<a href="#ref-13">13</a>]</sup></p>
+<div class="note recap"><b>Take away</b><ul>
+<li>Pretraining and fine-tuning both minimise cross-entropy on the next token.</li>
+<li>Teacher forcing trains every position at once, and only on correct histories.</li>
+<li>Imitation needs the answer spelled out. RL needs only a score.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>The model gives the true next token a probability of 0.5. What is the loss at that position? What if it gave 1.0?</span></summary><div class="ans"><p>\(-\ln 0.5 = 0.693\). At probability 1 the loss is \(-\ln 1 = 0\).</p></div></details><details><summary><span>What is teacher forcing, and what weakness does it leave?</span></summary><div class="ans"><p>During training the model is always given the true earlier tokens, never its own output. It is fast, but the model never practises continuing after one of its own mistakes.</p></div></details><details><summary><span>Why can cross-entropy training not use "the tests pass" as its signal?</span></summary><div class="ans"><p>It needs a target token at every position. "The tests pass" is a fact about an outcome, and many different token sequences achieve it. Learning from a score is what RL is for.</p></div></details><details><summary><span>The model gives the true next token probability 0.8. What is the gradient of the loss with respect to that token's logit, and what does its size tell you?</span></summary><div class="ans"><p>\(p - 1 = 0.8 - 1 = -0.2\). The step raises the logit, but only a little: the closer the probability is to 1, the smaller the push. A token at 0.1 would get a push of size 0.9. Training spends its effort where the model is most wrong.</p></div></details><details><summary><span>In an SFT example the labels of the user's tokens are set to \(-100\). What does the model still do with those tokens, and what does it not do?</span></summary><div class="ans"><p>It still reads them: they are input, and the assistant's positions attend to them. It is not trained to predict them, because their positions are left out of the loss.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Diederik P. Kingma and Jimmy Ba (2014). <a href="https://arxiv.org/abs/1412.6980">Adam: A Method for Stochastic Optimization</a>. arXiv:1412.6980.</li><li id="ref-2">Ilya Loshchilov and Frank Hutter (2017). <a href="https://arxiv.org/abs/1711.05101">Decoupled Weight Decay Regularization</a>. arXiv:1711.05101.</li><li id="ref-3">Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. (2017). <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>. arXiv:1706.03762.</li><li id="ref-4">Samy Bengio, Oriol Vinyals, Navdeep Jaitly and Noam Shazeer (2015). <a href="https://arxiv.org/abs/1506.03099">Scheduled Sampling for Sequence Prediction with Recurrent Neural Networks</a>. arXiv:1506.03099.</li><li id="ref-5">Marc'Aurelio Ranzato, Sumit Chopra, Michael Auli and Wojciech Zaremba (2015). <a href="https://arxiv.org/abs/1511.06732">Sequence Level Training with Recurrent Neural Networks</a>. arXiv:1511.06732.</li><li id="ref-6">Loubna Ben Allal, Anton Lozhkov, Elie Bakouch, et al. (2025). <a href="https://arxiv.org/abs/2502.02737">SmolLM2: When Smol Goes Big -- Data-Centric Training of a Small Language Model</a>. arXiv:2502.02737.</li><li id="ref-7">Edward J. Hu, Yelong Shen, Phillip Wallis, et al. (2021). <a href="https://arxiv.org/abs/2106.09685">LoRA: Low-Rank Adaptation of Large Language Models</a>. arXiv:2106.09685.</li><li id="ref-8">Haitao Jiang, Wenbo Zhang, Jiarui Yao, Hengrui Cai, Sheng Wang and Rui Song (2026). <a href="https://arxiv.org/abs/2603.13985">Supervised Fine-Tuning versus Reinforcement Learning: A Study of Post-Training Methods for Large Language Models</a>. arXiv:2603.13985.</li><li id="ref-9">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-10">Andrii Balashov (2025). <a href="https://arxiv.org/abs/2507.17107">Reinforcement Learning Fine-Tunes a Sparse Subnetwork in Large Language Models</a>. arXiv:2507.17107.</li><li id="ref-11">Wenzhi Fang, Nicholas Tzou, Lazar Valkov and Srinivas Chappidi (2026). <a href="https://arxiv.org/abs/2609.25618">Reasoning-Preserving Fine-Tuning of Post-RL LLMs with Null-Basis LoRA</a>. arXiv:2609.25618.</li><li id="ref-12">Reece Shuttleworth, Jacob Andreas, Antonio Torralba and Pratyusha Sharma (2024). <a href="https://arxiv.org/abs/2410.21228">LoRA vs Full Fine-tuning: An Illusion of Equivalence</a>. arXiv:2410.21228.</li><li id="ref-13">Bowen Zhang, Changrui Fang, Xinsong Ma, Jiaye Teng and Ziye Ma (2026). <a href="https://arxiv.org/abs/2610.06542">A Fine-Grained Analysis of the LoRA Fine-Tuning Landscape with Implications for Data Selection</a>. arXiv:2610.06542.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="00b-generation.html"><small>&larr; Previous</small>Generating text, one token at a time</a><a class="next" href="l01-tokenisation.html"><small>Next &rarr;</small>Tokenisation: text into integers</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

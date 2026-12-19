@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trust regions: clipping and KL | Field notes on RL for LLMs</title>
+<meta name="description" content="Why one batch must not move the model far, and the two tools that stop it.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 1 &middot; Foundations</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html" class="here" aria-current="page"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 1 &middot; Post 5 of 30</div><h1>Trust regions: clipping and KL</h1><p class="lede">Why one batch must not move the model far, and the two tools that stop it.</p><div class="meta"><span>13 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="05-trust-regions" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot inside a fenced circle, tethered to a post"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="240" cy="180" rx="150" ry="60" transform="rotate(0 240 180)"/><ellipse class="wash w-ochre" cx="240" cy="150" rx="70" ry="50" transform="rotate(0 240 150)"/></g><g filter="url(#pw-ink)"><ellipse class="ink" stroke-dasharray="14 9" cx="240" cy="200" rx="170" ry="44"/><path class="ink" d="M240 204 L240 150"/><circle class="ink" cx="240" cy="146" r="5"/><g transform="translate(310 214) rotate(0) scale(1)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -32 L25 -20"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink thin" d="M240 160 Q270 196 298 182"/><path class="ink" d="M336 190 L392 176 M383.2 174.2 L392 176 L385.1 181.8"/><g transform="translate(404 172) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><text x="110" y="120" text-anchor="middle" class="small">old policy</text><path class="ink thin" d="M140 126 L226 148 M219.1 142.2 L226 148 L217.2 149.8"/></g></svg></div><figcaption>small steps, on a short rope</figcaption></figure><h2>Why a good direction is not enough</h2>
+<p>The policy gradient tells you which way is uphill <em>from where the model is now</em>, using samples the model produced <em>as it is now</em>. Take a large step and both facts expire. The slope is different over there, and the samples no longer represent what the new model would say.</p>
+<p>RL has a second, nastier property that supervised learning lacks. The model generates its own training data. A step that damages the policy produces worse samples, which produce a worse gradient, which damages it further. There is no fixed dataset to pull it back. So every practical algorithm limits how far one update may go.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+
+<h2>Reusing samples needs a correction</h2>
+<p>Rollouts are expensive, so we would like several gradient steps per batch. After the first step the model has changed, and the batch was sampled from the old model. The standard correction is the <strong>importance ratio</strong>, the new probability of an action divided by the old one:</p>
+<div class="eq">$$\rho_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_\text{old}}(a_t \mid s_t)}, \qquad J(\theta) \approx \mathbb{E}_{\pi_\text{old}}\big[\rho_t(\theta)\, \hat{A}_t\big]$$</div>
+<p>At \(\theta = \theta_\text{old}\) every ratio is 1 and this is the ordinary policy gradient. The further \(\theta\) moves, the less the ratio can be trusted.</p>
+
+<h2>Where the idea comes from: TRPO</h2>
+<p>Trust Region Policy Optimization (TRPO) turned "do not step far" into a constraint.<sup class="cite">[<a href="#ref-1">1</a>]</sup> It maximises the same importance-weighted objective, subject to a limit on how far the new policy's next-token distributions may drift from the old one's, on average over the states in the batch:</p>
+<div class="eq">$$\max_\theta\; \mathbb{E}_t\big[\rho_t(\theta)\, \hat{A}_t\big] \quad \text{subject to} \quad \mathbb{E}_t\Big[\mathrm{KL}\big(\pi_{\theta_\text{old}}(\cdot \mid s_t) \,\|\, \pi_\theta(\cdot \mid s_t)\big)\Big] \le \delta$$</div>
+<p>Here \(\mathrm{KL}\) is the KL divergence, a distance between two probability distributions that is zero only when they are equal, and \(\delta\) is the size of the trust region, a small number fixed in advance. In words: improve the objective as much as you can, but only among policies whose whole next-token distributions stay within \(\delta\) of the ones that sampled the batch.</p>
+<p>The theory behind TRPO guarantees monotonic improvement: each update, done exactly, cannot make the policy worse. The practical algorithm gets there through several approximations that give up the strict guarantee.<sup class="cite">[<a href="#ref-1">1</a>]</sup> It approximates the objective by a linear function and the constraint by a quadratic one, and solves the result with the conjugate gradient algorithm.<sup class="cite">[<a href="#ref-2">2</a>]</sup> That is more machinery than a gradient step.</p>
+<p>The theory in fact suggests a penalty, \(\beta\,\mathrm{KL}\) subtracted from the objective, instead of a constraint. TRPO uses the constraint because it is hard to choose one \(\beta\) that works across problems, or even through one run as the problem changes.<sup class="cite">[<a href="#ref-2">2</a>]</sup> PPO's aim was to keep some of TRPO's benefits with first-order steps only, and to be much simpler to implement.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Keep the difficulty with \(\beta\) in mind: the second leash below is a penalty, and it comes back there.</p>
+<h2>PPO's answer: stop paying past a limit</h2>
+<p>Proximal Policy Optimization<sup class="cite">[<a href="#ref-2">2</a>]</sup> clips the ratio into \([1-\epsilon,\ 1+\epsilon]\) and takes the more pessimistic of the clipped and unclipped terms:</p>
+<div class="eq">$$L^\text{clip}(\theta) = \mathbb{E}_t\Big[\min\big(\rho_t \hat{A}_t,\ \operatorname{clip}(\rho_t,\, 1-\epsilon,\, 1+\epsilon)\, \hat{A}_t\big)\Big]$$</div>
+<p>The effect is easier to see than to read. Once an action's probability has moved by a factor of \(1 \pm \epsilon\) in the direction its advantage wanted, the objective goes flat and the gradient vanishes. The model gets no further credit for pushing harder.</p>
+
+<div data-widget="ppoclip"></div>
+
+<div class="note example"><b>Worked example</b>
+<p>A token had probability 0.10 when the batch was sampled, and \(\epsilon = 0.2\).</p>
+<p>If its advantage is positive, gradient steps raise its probability until it reaches \(0.10 \times 1.2 = 0.12\). Then the ratio is clipped and the push stops.</p>
+<p>If its advantage is negative, steps lower it until it reaches \(0.10 \times 0.8 = 0.08\), then stop.</p>
+<p>Either way, this token's own term stops pushing once it has moved two percentage points. A token that started at 0.001 stops being pushed after 0.0002. (Other tokens share the same weights and can carry it further, as the code at the end of this post shows.) Remember that: it comes back in <a href="13-dead-groups-entropy.html">post 13</a>.</p></div>
+
+<h2>Reading the clip case by case</h2>
+<p>The \(\min\) in \(L^\text{clip}\) is easiest to read one token at a time. Each token has an advantage that is positive or negative, and a ratio that is below, inside or above \([1-\epsilon,\ 1+\epsilon]\). That makes six cases.</p>
+<div class="tablewrap"><table>
+<thead><tr><th></th><th>ratio below the range</th><th>inside the range</th><th>ratio above the range</th></tr></thead>
+<tbody>
+<tr><td>\(\hat{A}_t &gt; 0\)</td><td>gradient: raise it</td><td>gradient: raise it</td><td>flat</td></tr>
+<tr><td>\(\hat{A}_t &lt; 0\)</td><td>flat</td><td>gradient: lower it</td><td>gradient: lower it</td></tr>
+</tbody></table></div>
+<p>Two of the six are flat, and both are cases where the token has already moved far enough in the direction its advantage wanted. The other two cases outside the range keep their gradient on purpose. If a step moved a token the wrong way, the objective still pulls it back. This is what "pessimistic" means here: the \(\min\) picks whichever term gives the token less credit. A move it cannot trust earns nothing, and a move in the wrong direction is always charged.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Take \(\epsilon = 0.2\) and the two advantages the code at the end of this post produces, \(+0.625\) and \(-0.375\).</p>
+<p>A good token whose ratio has reached 1.3: the unclipped term is \(1.3 \times 0.625 = 0.8125\), the clipped term is \(1.2 \times 0.625 = 0.75\). The \(\min\) is 0.75, a constant, so the gradient is zero.</p>
+<p>A bad token whose ratio has also reached 1.3: the unclipped term is \(1.3 \times (-0.375) = -0.4875\), the clipped term is \(1.2 \times (-0.375) = -0.45\). The \(\min\) is \(-0.4875\), the unclipped term, so the gradient survives. Its derivative with respect to the token's log-probability is \(\rho_t \hat{A}_t = -0.4875\), which pushes the probability down.</p></div>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 252" role="img" aria-label="Two rows of three zones along the ratio axis. For a positive advantage the token is pushed up below and inside the clip range, and is flat above it. For a negative advantage it is flat below the range and pushed down inside and above it, with no cap above."><g filter="url(#pw-ink)"><rect class="b sage " x="150" y="44" width="180" height="56" rx="8"/><rect class="b sage " x="342" y="44" width="160" height="56" rx="8"/><rect class="b paper " x="514" y="44" width="186" height="56" rx="8"/><rect class="b paper " x="150" y="134" width="180" height="56" rx="8"/><rect class="b madder " x="342" y="134" width="160" height="56" rx="8"/><rect class="b madder " x="514" y="134" width="186" height="56" rx="8"/></g><g><text x="240" y="28.5" text-anchor="middle" class="s">ρ below 1 − ε</text><text x="422" y="28.5" text-anchor="middle" class="s">1 − ε ≤ ρ ≤ 1 + ε</text><text x="600" y="28.5" text-anchor="middle" class="s">ρ above 1 + ε</text><text x="70" y="76.5" text-anchor="middle" class="t">Â &gt; 0</text><text x="70" y="94.5" text-anchor="middle" class="s">good token</text><text x="70" y="166.5" text-anchor="middle" class="t">Â &lt; 0</text><text x="70" y="184.5" text-anchor="middle" class="s">bad token</text><text x="240.0" y="68.5" text-anchor="middle">pushed up</text><text x="240.0" y="87.5" text-anchor="middle" class="s">gradient ρÂ</text><text x="422.0" y="68.5" text-anchor="middle">pushed up</text><text x="422.0" y="87.5" text-anchor="middle" class="s">gradient ρÂ</text><text x="607.0" y="68.5" text-anchor="middle">flat</text><text x="607.0" y="87.5" text-anchor="middle" class="s">no gradient: enough credit</text><text x="240.0" y="158.5" text-anchor="middle">flat</text><text x="240.0" y="177.5" text-anchor="middle" class="s">no gradient: low enough</text><text x="422.0" y="158.5" text-anchor="middle">pushed down</text><text x="422.0" y="177.5" text-anchor="middle" class="s">gradient ρÂ</text><text x="607.0" y="158.5" text-anchor="middle">pushed down</text><text x="607.0" y="177.5" text-anchor="middle" class="s">no cap: grows with ρ</text><text x="425" y="230.5" text-anchor="middle" class="s">a flat zone removes the token's own push; it does not pull the ratio back</text></g></svg><figcaption>the six cases of the clipped objective: two are flat, and one has no ceiling</figcaption></figure>
+<p>The bottom-right cell has no ceiling. A token with a negative advantage whose ratio has grown large is pushed down in proportion to \(\rho_t\), however large \(\rho_t\) is. A 2026 analysis of GRPO, which inherits this clip, calls this quadrant structurally unbounded and finds that a few high-ratio tokens there can receive very large suppressive updates that collapse entropy. Its fix clips in every combination of advantage sign and ratio direction, which adds a cap to this cell (on the negative side it coincides with dual-clip PPO), and in their tests it kept entropy substantially higher.<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<p>Flat is also not the same as fenced. A flat case removes that token's own push. It does not stop the token from moving, because every token shares the same weights and the other tokens' gradients keep changing them. Engstrom and colleagues measured this in PPO on robot-control tasks: the largest ratios consistently went past \(1+\epsilon\). They argue that how far the policy moves depends on how the clipped objective is optimised, the step size and the number of steps, more than on the objective itself.<sup class="cite">[<a href="#ref-4">4</a>]</sup> The code at the end of this post shows the same on a language model.</p>
+
+<h2>What the PPO paper measured</h2>
+<p>Schulman and colleagues compared the clip with the alternatives on seven simulated robot-control tasks, three seeds each. Each run was scored so that a random policy got 0 and the best result got 1, and the 21 scores were averaged.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<div class="tablewrap"><table>
+<thead><tr><th>Several steps per batch, with</th><th>Average normalised score</th></tr></thead>
+<tbody>
+<tr><td>No clipping or penalty</td><td>\(-0.39\)</td></tr>
+<tr><td>Clipping, \(\epsilon = 0.1\)</td><td>0.76</td></tr>
+<tr><td>Clipping, \(\epsilon = 0.2\)</td><td>0.82</td></tr>
+<tr><td>Clipping, \(\epsilon = 0.3\)</td><td>0.70</td></tr>
+<tr><td>Adaptive KL penalty, best target (\(d_\text{targ} = 0.01\))</td><td>0.74</td></tr>
+<tr><td>Fixed KL penalty, best \(\beta\) (\(\beta = 3\))</td><td>0.72</td></tr>
+</tbody></table></div>
+<p>Without any limit, the average fell below a random policy, because on one task (half cheetah) the runs ended with a very negative score. That is the instability from the start of this post, measured. Clipping with \(\epsilon = 0.2\) scored best, and both smaller and larger ranges did worse.</p>
+<p>The <strong>adaptive KL penalty</strong> is the paper's second method, and it returns in RLHF. Instead of clipping, it subtracts \(\beta\,\mathrm{KL}(\pi_\text{old} \,\|\, \pi_\theta)\) and tunes \(\beta\) between updates. After each update it measures the KL \(d\). If \(d &lt; d_\text{targ}/1.5\) it halves \(\beta\); if \(d &gt; 1.5\, d_\text{targ}\) it doubles it.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Target \(d_\text{targ} = 0.01\), so the band is \(0.01/1.5 = 0.0067\) to \(0.015\).</p>
+<p>An update that moved the policy by \(d = 0.02\) is above 0.015: \(\beta\) doubles. One with \(d = 0.005\) is below 0.0067: \(\beta\) halves. One with \(d = 0.012\) is inside the band: \(\beta\) stays.</p></div>
+<p>The paper found this penalty worse than clipping and kept it as a baseline. A later study added a caution about all such comparisons: for PPO against TRPO, code-level optimisations, details found only in implementations, were responsible for most of PPO's gain in reward.<sup class="cite">[<a href="#ref-4">4</a>]</sup> The same holds for language models. An open reproduction of RLHF with PPO lists over 20 implementation details that mattered.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<h2>The second leash: KL to a reference</h2>
+<p>Clipping limits each update relative to the previous policy. Many small steps can still add up to a long walk. A separate penalty keeps the model near a fixed <strong>reference</strong> policy, usually the model before RL began<sup class="cite">[<a href="#ref-6">6</a>]</sup>:</p>
+<div class="eq">$$\max_\theta\; \mathbb{E}_{y \sim \pi_\theta}\big[R(y)\big] \;-\; \beta\, \mathrm{KL}\big(\pi_\theta \,\|\, \pi_\text{ref}\big)$$</div>
+<div class="tablewrap"><table>
+<thead><tr><th></th><th>Ratio clipping</th><th>KL penalty</th></tr></thead>
+<tbody>
+<tr><td>Anchored to</td><td>The policy that sampled this batch</td><td>The model before RL started</td></tr>
+<tr><td>Limits</td><td>The size of one update</td><td>Total drift over the whole run</td></tr>
+<tr><td>Protects against</td><td>A single destructive step</td><td>Slowly leaving the region where the reward is meaningful</td></tr>
+<tr><td>Matters most when</td><td>Always</td><td>The reward is a learned proxy (RLHF). Often dropped when the reward is a verifier.</td></tr>
+</tbody></table></div>
+
+<h2>PPO inside a language-model run</h2>
+<p>On a language model the action is one token and the state is the prompt plus the tokens so far (<a href="02-llm-as-policy.html">post 02</a>). One PPO iteration looks like this.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 330" role="img" aria-label="PPO on a language model. The policy samples answers to a batch of prompts. Three things are computed once per batch: the reward, the frozen reference model&#x27;s log-probabilities, and the sampling policy&#x27;s own log-probabilities. Then several passes of the clipped loss update the weights, and the updated policy samples the next batch."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="30" width="100" height="56" rx="8"/><rect class="b indigo " x="150" y="30" width="140" height="56" rx="8"/><rect class="b paper " x="320" y="30" width="110" height="56" rx="8"/><rect class="b ochre " x="480" y="14" width="220" height="44" rx="8"/><rect class="b  " x="480" y="70" width="220" height="44" rx="8"/><rect class="b  " x="480" y="126" width="220" height="44" rx="8"/><path class="a" d="M120 58 L150 58" marker-end="url(#dg-arrow)"/><path class="a" d="M290 58 L320 58" marker-end="url(#dg-arrow)"/><path class="a" d="M430 58 L455 58 L455 36 L480 36" marker-end="url(#dg-arrow)"/><path class="a" d="M430 58 L455 58 L455 92 L480 92" marker-end="url(#dg-arrow)"/><path class="a" d="M430 58 L455 58 L455 148 L480 148" marker-end="url(#dg-arrow)"/><rect class="b dash" x="330" y="196" width="380" height="92" rx="12"/><rect class="b madder " x="360" y="222" width="330" height="54" rx="8"/><path class="a" d="M590 170 L590 222" marker-end="url(#dg-arrow)"/><rect class="b sage " x="120" y="222" width="160" height="54" rx="8"/><path class="a" d="M360 249 L280 249" marker-end="url(#dg-arrow)"/><path class="a dash" d="M200 222 L200 86" marker-end="url(#dg-arrow)"/></g><g><text x="70.0" y="62.5" text-anchor="middle">prompts x</text><text x="220.0" y="54.5" text-anchor="middle">policy πθ</text><text x="220.0" y="73.5" text-anchor="middle" class="s">samples answers</text><text x="375.0" y="54.5" text-anchor="middle">answers y</text><text x="375.0" y="73.5" text-anchor="middle" class="s">token by token</text><text x="590.0" y="32.5" text-anchor="middle">reward R(x, y)</text><text x="590.0" y="51.5" text-anchor="middle" class="s">reward model or verifier</text><text x="590.0" y="88.5" text-anchor="middle">log πref per token</text><text x="590.0" y="107.5" text-anchor="middle" class="s">frozen reference model</text><text x="590.0" y="144.5" text-anchor="middle">log πold per token</text><text x="590.0" y="163.5" text-anchor="middle" class="s">the sampler, stored once</text><text x="342" y="216.5" text-anchor="start" class="s">one batch, K passes over minibatches</text><text x="525.0" y="245.5" text-anchor="middle">clipped loss + β · KL</text><text x="525.0" y="264.5" text-anchor="middle" class="s">ratio ρ = πθ / πold, advantage Â from R</text><text x="200.0" y="245.5" text-anchor="middle">update θ</text><text x="200.0" y="264.5" text-anchor="middle" class="s">AdamW step</text><text x="236.0" y="150.5" text-anchor="middle" class="s">next batch</text><text x="360" y="318.5" text-anchor="middle" class="s">the old policy is not a second model: its log-probabilities are computed once, when the batch is made</text></g></svg><figcaption>one PPO iteration on a language model: three numbers stored per token, then several passes on the same batch</figcaption></figure>
+<p>The policy writes answers to a batch of prompts. Then three things are computed once and stored with the batch: the reward of each answer, the reference model's log-probability of every sampled token, and the sampling policy's own log-probability of every sampled token. The last of these is \(\pi_\text{old}\). It is not a second copy of the model. It is a number per token, fixed at the moment the batch was made. After that come several passes over the batch in minibatches, each computing the ratios against the stored numbers. When the passes are done, the stored numbers are thrown away and the updated policy samples again.</p>
+<p>The reference term can sit in two places. Ziegler and colleagues subtracted it from the reward, so the policy is trained on</p>
+<div class="eq">$$R(x, y) = r(x, y) - \beta \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}$$</div>
+<p>where \(r\) is the reward model's score.<sup class="cite">[<a href="#ref-6">6</a>]</sup> The penalty then flows through the advantages like any other reward. They list what the term does: it plays the role of an entropy bonus, and it keeps the policy within the range where the reward model is valid. GRPO instead adds a KL term to the loss, beside the clipped objective (<a href="12-grpo.html">post 12</a>), and a 2025 analysis found an importance-weighting mismatch in that term when the samples are off-policy.<sup class="cite">[<a href="#ref-7">7</a>]</sup></p>
+
+<h2>Measuring KL from samples</h2>
+<p>Neither KL can be computed exactly during a run. The sum runs over the whole vocabulary at every position, and training code usually keeps only the log-probability of the sampled token. So both KLs are estimated from samples. Schulman's note on the subject compares three estimators.<sup class="cite">[<a href="#ref-8">8</a>]</sup> To estimate \(\mathrm{KL}(q \,\|\, p)\) from samples of \(q\), write \(r = p(x)/q(x)\) for each sample:</p>
+<div class="eq">$$k_1 = -\log r, \qquad k_2 = \tfrac{1}{2}(\log r)^2, \qquad k_3 = (r - 1) - \log r$$</div>
+<p>\(k_1\) averages to the true KL, but single samples can be negative, which a distance never is, so it is noisy. \(k_2\) is never negative and has low variance, but it is biased. \(k_3\) adds \(r - 1\), which averages to zero under \(q\), so it stays unbiased; and since \(\log r \le r - 1\), it is never negative. In Schulman's test with a true KL of 0.005, the standard deviation of \(k_1\) was 20 times the true value, against 1.42 times for \(k_2\) and \(k_3\).<sup class="cite">[<a href="#ref-8">8</a>]</sup></p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Three tokens. The policy gives them \((0.5,\ 0.3,\ 0.2)\), the reference \((0.4,\ 0.4,\ 0.2)\). Samples come from the policy, so \(r = \pi_\text{ref}/\pi_\theta\).</p>
+<p>True \(\mathrm{KL}(\pi_\theta \,\|\, \pi_\text{ref}) = 0.5 \ln 1.25 + 0.3 \ln 0.75 + 0.2 \ln 1 = 0.1116 - 0.0863 + 0 = 0.0253\).</p>
+<p>Token 1, \(r = 0.8\): \(k_1 = 0.2231\), \(k_3 = -0.2 + 0.2231 = 0.0231\). Token 2, \(r = 1.333\): \(k_1 = -0.2877\), \(k_3 = 0.3333 - 0.2877 = 0.0457\). Token 3, \(r = 1\): both 0.</p>
+<p>Averaged with the sampling probabilities, \(k_1\) gives \(0.5 \times 0.2231 + 0.3 \times (-0.2877) = 0.0253\) and \(k_3\) gives \(0.5 \times 0.0231 + 0.3 \times 0.0457 = 0.0253\): both exact. \(k_2\) gives 0.0249, slightly low. But a batch that happened to sample token 2 would see \(k_1 = -0.29\), a negative distance, while \(k_3\) never goes below zero.</p></div>
+<p>Estimating the value is one thing. Differentiating it is another. The code below logs \(k_3\) only as a diagnostic, as Schulman's note intended. When an estimator goes into the loss, the gradient depends on where it is placed and what is held fixed. The 2025 analysis above shows that the widely used \(k_3\) penalty is exactly the unnormalised KL.<sup class="cite">[<a href="#ref-7">7</a>]</sup> A study of the ways KL estimators are put into the objective, a practice found in several open-source libraries, found that some configurations give biased gradients for the objective they claim, that in on-policy runs the biased ones could destabilise training, and that unbiased ones did better both in and out of domain.<sup class="cite">[<a href="#ref-9">9</a>]</sup> If you add a KL term, check which gradient your library actually computes.</p>
+
+<h2>In code</h2>
+<p>The clipped objective on the 135M-parameter chat model. It samples eight answers of 12 tokens to "Name one fruit.", pays a toy reward of 1 when the answer contains the word "fruit", uses the group mean as the baseline (<a href="04-baselines.html">post 04</a>), and takes six SGD steps on the same batch. At every step it checks autograd's gradient for each token against the six-case table above, and logs the ratio range, the clip fraction (the share of tokens outside the range) and the \(k_3\) estimate of \(\mathrm{KL}(\pi_\text{old} \,\|\, \pi_\theta)\).</p>
+<pre class="code"><code><span class="c"># PPO's clipped surrogate on a real model: six steps on one batch. Toy reward: says "fruit".</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+policy = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+G, T, eps = 8, 12, 0.2                         <span class="c"># 8 answers, 12 tokens each, clip range</span>
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"Name one fruit."</span>}]
+x = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>,
+                            return_dict=<span class="k">True</span>)[<span class="s">"input_ids"</span>].repeat(G, 1)
+P = x.shape[1]                                 <span class="c"># prompt length in tokens</span>
+seq = policy.generate(x, attention_mask=torch.ones_like(x), do_sample=<span class="k">True</span>,
+                      max_new_tokens=T, min_new_tokens=T, pad_token_id=tok.pad_token_id)
+y = seq[:, P:]                                 <span class="c"># G x T sampled tokens: the actions</span>
+
+<span class="k">def</span> logp(model):                               <span class="c"># log pi(y_t | prompt, y_&lt;t), shape G x T</span>
+    logits = model(seq).logits[:, P - 1:-1]    <span class="c"># position t-1 predicts token t</span>
+    <span class="k">return</span> logits.log_softmax(-1).gather(-1, y[..., <span class="k">None</span>]).squeeze(-1)
+
+logp_old = logp(policy).detach()               <span class="c"># stored once with the batch, never updated</span>
+start = {k: v.clone() <span class="k">for</span> k, v <span class="k">in</span> policy.state_dict().items()}
+R = torch.tensor([float(<span class="s">"fruit"</span> <span class="k">in</span> tok.decode(r).lower()) <span class="k">for</span> r <span class="k">in</span> y])
+A = (R - R.mean())[:, <span class="k">None</span>].expand(G, T)       <span class="c"># group-mean baseline, shared by the tokens</span>
+print(<span class="s">"rewards"</span>, R.int().tolist(), <span class="s">" advantages"</span>, sorted(set(A[:, 0].tolist())))
+
+<span class="k">def</span> run(lr, steps, show):                      <span class="c"># `steps` gradient steps on the same batch</span>
+    policy.load_state_dict(start)
+    opt = torch.optim.SGD(policy.parameters(), lr=lr)
+    <span class="k">for</span> step <span class="k">in</span> range(1, steps + 1):
+        lp = logp(policy); lp.retain_grad()
+        rho = (lp - logp_old).exp()            <span class="c"># importance ratio of every token</span>
+        L = torch.min(rho * A, rho.clamp(1 - eps, 1 + eps) * A).mean()
+        opt.zero_grad(); (-L).backward()       <span class="c"># the optimiser minimises, so negate</span>
+        far = (rho - 1).abs() &gt; eps            <span class="c"># ratio outside [1 - eps, 1 + eps]</span>
+        off = far &amp; ((rho &gt; 1) == (A &gt; 0))     <span class="c"># and it moved the way A wanted: flat</span>
+        want = torch.where(off, 0.0, rho * A / (G * T))    <span class="c"># predicted dL/dlogp per token</span>
+        <span class="k">assert</span> torch.allclose(-lp.grad, want, atol=1e-7)   <span class="c"># autograd agrees with the table</span>
+        kl = ((rho - 1) - rho.log()).mean()    <span class="c"># approximate KL(old || new)</span>
+        <span class="k">if</span> show:
+            print(<span class="s">f"</span><span class="s">step </span>{step}<span class="s">: L </span>{L.item():<span class="s">.4f</span>}<span class="s">  rho </span>{rho.min():<span class="s">.2f</span>}<span class="s"> to </span>{rho.max():<span class="s">.2f</span>}<span class="s">"</span>
+                  <span class="s">f"</span><span class="s">  clip fraction </span>{far.float().mean():<span class="s">.2f</span>}<span class="s">  approx KL </span>{kl:<span class="s">.4f</span>}<span class="s">"</span>)
+        opt.step()
+    <span class="k">return</span> rho, far, off
+
+run(1e-3, 6, show=<span class="k">True</span>)
+rho, far, off = run(1e-2, 2, show=<span class="k">False</span>)       <span class="c"># same batch, a step ten times larger</span>
+n = (far &amp; ~off).sum()                         <span class="c"># outside the range, yet not in a flat case</span>
+print(<span class="s">f"</span><span class="s">lr x10, after one step: rho </span>{rho.min():<span class="s">.2f</span>}<span class="s"> to </span>{rho.max():<span class="s">.2f</span>}<span class="s">, </span><span class="s">"</span>
+      <span class="s">f"</span>{far.float().mean():<span class="s">.0%</span>}<span class="s"> outside the range, </span>{n}<span class="s"> of those still has a gradient</span><span class="s">"</span>)
+</code></pre><pre class="out"><code>rewards [0, 1, 1, 1, 0, 0, 0, 0]  advantages [-0.375, 0.625]
+step 1: L 0.0000  rho 1.00 to 1.00  clip fraction 0.00  approx KL 0.0000
+step 2: L 0.0152  rho 0.77 to 1.17  clip fraction 0.01  approx KL 0.0013
+step 3: L 0.0280  rho 0.69 to 1.35  clip fraction 0.05  approx KL 0.0044
+step 4: L 0.0377  rho 0.64 to 1.36  clip fraction 0.11  approx KL 0.0073
+step 5: L 0.0447  rho 0.63 to 1.35  clip fraction 0.19  approx KL 0.0095
+step 6: L 0.0498  rho 0.61 to 1.35  clip fraction 0.25  approx KL 0.0115
+lr x10, after one step: rho 0.07 to 3.22, 51% outside the range, 1 of those still has a gradient</code></pre>
+<p>Three of the eight answers earn the reward, so the advantages are 0.625 and \(-0.375\). Step 1 is the plain policy gradient: every ratio is 1 and \(L\) is 0. By step 6 the ratios span 0.61 to 1.35, a quarter of the tokens are outside \([0.8,\ 1.2]\), and the KL estimate is 0.0115. The top of that range, 1.35, is past \(1+\epsilon\), although a good token gets no push of its own there: the other tokens' gradients carried it, through the shared weights. With a learning rate ten times larger, one step sends the ratios to 0.07 and 3.22 and puts 51% of the tokens outside the range. Only one of those still has a gradient that would correct it. The rest moved the way their advantage wanted and now sit in a flat case, where the clip stops adding to the move but cannot undo it. The learning rate and the number of passes set the real size of a step, which is why the clip fraction and the approximate KL belong on the training dashboard (<a href="28-dashboard.html">post 28</a>).</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>The ratio is a poor ruler for a large vocabulary.</strong> Two 2026 papers attack the clip on the point of the worked example above. The ratio of one sampled token is a noisy, single-sample estimate of how far the distribution moved, so updates to rare tokens are over-penalised while large shifts in common tokens are under-constrained. DPPO replaces the clip with a direct estimate of the divergence, total variation or KL, with Binary and Top-K approximations that keep the memory cost small.<sup class="cite">[<a href="#ref-10">10</a>]</sup> BandPO turns a divergence-defined trust region into clip bounds that depend on the token's probability, because fixed bounds suppress rare tokens with high advantage and drive entropy collapse; it beat both the standard clip and DAPO's Clip-Higher.<sup class="cite">[<a href="#ref-11">11</a>]</sup> If your runs lose entropy, read these together with <a href="13-dead-groups-entropy.html">post 13</a>.</p>
+<p><strong>Hard edges or soft ones.</strong> A clip switches a token's gradient fully off at the boundary. SAPO replaces it with a smooth, temperature-controlled gate that down-weights only the off-policy tokens of a sequence, and its authors used it to train the Qwen3-VL model series.<sup class="cite">[<a href="#ref-12">12</a>]</sup> TROLL goes back to TRPO's idea: it projects each token's distribution into a KL trust region, using a differentiable projection on the most important logits, and it outperformed PPO-like clipping in speed, stability and final success rate.<sup class="cite">[<a href="#ref-13">13</a>]</sup></p>
+<p><strong>Long answers break the token-level view.</strong> The classical bounds behind TRPO grow with the square of the sequence length, which makes them vacuous for long answers. Trust Region Masking derives tighter bounds and drops whole sequences that leave the trust region, which no per-token clip can do.<sup class="cite">[<a href="#ref-14">14</a>]</sup> EPIC argues that each token's correct weight is the ratio of the whole prefix, since the policy wrote the prefix too, and builds a prefix-level trust region measured with \(r - 1 - \log r\), the \(k_3\) form from above.<sup class="cite">[<a href="#ref-15">15</a>]</sup> Both point the same way as <a href="16-sequence-ratios.html">post 16</a>: in long, slightly off-policy runs, judge drift per sequence, not per token.</p>
+<div class="note insight"><b>Insight</b>
+<p>The two leashes answer different fears. Clipping is about optimisation stability. KL is about not trusting your reward. This is why RLHF, whose reward is a fallible neural network, leans on KL, while verifier-based training frequently sets \(\beta\) to zero.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>The gradient is only valid near the policy that produced the samples.</li>
+<li>Importance ratios let you reuse a batch; clipping stops you trusting them too far.</li>
+<li>Clipping bounds each step. KL to a reference bounds the whole journey.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>A token had probability 0.20 when the batch was sampled, \(\epsilon = 0.2\), and its advantage is positive. How high can this batch push it?</span></summary><div class="ans"><p>To \(0.20 \times 1.2 = 0.24\). Past that the ratio is clipped and the push stops.</p></div></details><details><summary><span>What is the importance ratio at the very first gradient step on a fresh batch?</span></summary><div class="ans"><p>Exactly 1 for every token, because the policy has not yet moved from the one that sampled the batch.</p></div></details><details><summary><span>Your reward is a program that checks answers. Which of the two leashes is usually dropped, and why?</span></summary><div class="ans"><p>The KL penalty to the reference. It guards against a reward you do not trust. Clipping stays, because it guards against a single destructive step whatever the reward is.</p></div></details><details><summary><span>With \(\epsilon = 0.2\), a token has advantage \(-0.5\) and its ratio has reached 1.5. What are the clipped and unclipped terms, which one does the \(\min\) pick, and does the token still get a gradient?</span></summary><div class="ans"><p>Unclipped: \(1.5 \times (-0.5) = -0.75\). Clipped: \(1.2 \times (-0.5) = -0.6\). The \(\min\) is \(-0.75\), the unclipped term, so the gradient survives, with derivative \(\rho \hat{A} = -0.75\) with respect to the log-probability. This is the uncapped cell: the larger the ratio grows, the harder the token is pushed down.</p></div></details><details><summary><span>The policy gives a sampled token probability 0.25 and the reference gives it 0.5. Compute \(k_1\) and \(k_3\) for \(\mathrm{KL}(\pi_\theta \,\|\, \pi_\text{ref})\) from this one sample.</span></summary><div class="ans"><p>\(r = \pi_\text{ref}/\pi_\theta = 2\). \(k_1 = -\ln 2 = -0.693\), a negative value for a quantity that cannot be negative. \(k_3 = (2 - 1) - \ln 2 = 0.307\), positive. Both are unbiased on average; \(k_3\) has no negative samples and usually lower variance.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">John Schulman, Sergey Levine, Philipp Moritz, Michael I. Jordan and Pieter Abbeel (2015). <a href="https://arxiv.org/abs/1502.05477">Trust Region Policy Optimization</a>. arXiv:1502.05477.</li><li id="ref-2">John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov (2017). <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>. arXiv:1707.06347.</li><li id="ref-3">Chi Liu and Xin Chen (2026). <a href="https://arxiv.org/abs/2601.03895">All-Quadrant Bounded Clipping GRPO: Closing the Unbounded Blind Spot for Stable and Generalizable Training</a>. arXiv:2601.03895.</li><li id="ref-4">Logan Engstrom, Andrew Ilyas, Shibani Santurkar, et al. (2020). <a href="https://arxiv.org/abs/2005.12729">Implementation Matters in Deep Policy Gradients: A Case Study on PPO and TRPO</a>. arXiv:2005.12729.</li><li id="ref-5">Shengyi Huang, Michael Noukhovitch, Arian Hosseini, Kashif Rasul, Weixun Wang and Lewis Tunstall (2024). <a href="https://arxiv.org/abs/2403.17031">The N+ Implementation Details of RLHF with PPO: A Case Study on TL;DR Summarization</a>. arXiv:2403.17031.</li><li id="ref-6">Daniel M. Ziegler, Nisan Stiennon, Jeffrey Wu, et al. (2019). <a href="https://arxiv.org/abs/1909.08593">Fine-Tuning Language Models from Human Preferences</a>. arXiv:1909.08593.</li><li id="ref-7">Yifan Zhang, Yifeng Liu, Huizhuo Yuan, Yang Yuan, Quanquan Gu and Andrew Chi-Chih Yao (2025). <a href="https://arxiv.org/abs/2505.17508">On the Design of KL-Regularized Policy Gradient Algorithms for LLM Reasoning</a>. arXiv:2505.17508.</li><li id="ref-8">John Schulman (2020). <a href="http://joschu.net/blog/kl-approx.html">Approximating KL Divergence</a>. John Schulman's blog, 7 March 2020.</li><li id="ref-9">Vedant Shah, Johan Obando-Ceron, Vineet Jain, et al. (2025). <a href="https://arxiv.org/abs/2512.21852">A Comedy of Estimators: On KL Regularization in RL Training of LLMs</a>. arXiv:2512.21852.</li><li id="ref-10">Penghui Qi, Xiangxin Zhou, Zichen Liu, et al. (2026). <a href="https://arxiv.org/abs/2602.04879">Rethinking the Trust Region in LLM Reinforcement Learning</a>. arXiv:2602.04879.</li><li id="ref-11">Yuan Li, Bo Wang, Yufei Gao, et al. (2026). <a href="https://arxiv.org/abs/2603.04918">BandPO: Bridging Trust Regions and Ratio Clipping via Probability-Aware Bounds for LLM Reinforcement Learning</a>. arXiv:2603.04918.</li><li id="ref-12">Chang Gao, Chujie Zheng, Xiong-Hui Chen, et al. (2025). <a href="https://arxiv.org/abs/2511.20347">Soft Adaptive Policy Optimization</a>. arXiv:2511.20347.</li><li id="ref-13">Philipp Becker, Niklas Freymuth, Serge Thilges, Fabian Otto and Gerhard Neumann (2025). <a href="https://arxiv.org/abs/2510.03817">TROLL: Trust Regions improve Reinforcement Learning for Large Language Models</a>. arXiv:2510.03817.</li><li id="ref-14">Yingru Li, Jiacai Liu, Jiawei Xu, et al. (2025). <a href="https://arxiv.org/abs/2512.23075">Trust Region Masking for Long-Horizon LLM Reinforcement Learning</a>. arXiv:2512.23075.</li><li id="ref-15">Chengxi Li, Hanlin Wu, Zhicheng Cai, et al. (2026). <a href="https://arxiv.org/abs/2610.29999">EPIC: Rethinking Trust Regions for Autoregressive LLM Policies via Exact-KL Prefix Importance-Ratio Clipping</a>. arXiv:2610.29999.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="04-baselines.html"><small>&larr; Previous</small>Baselines and advantages</a><a class="next" href="06-reward-models.html"><small>Next &rarr;</small>Reward models from comparisons</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

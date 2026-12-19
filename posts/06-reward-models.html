@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reward models from comparisons | Field notes on RL for LLMs</title>
+<meta name="description" content="How thousands of A-or-B judgments become a network that scores any response.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 2 &middot; Learning from preferences</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html" class="here" aria-current="page"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 2 &middot; Post 6 of 30</div><h1>Reward models from comparisons</h1><p class="lede">How thousands of A-or-B judgments become a network that scores any response.</p><div class="meta"><span>9 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="06-reward-models" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="Two sheets of paper, one chosen, feeding a small dial"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="150" cy="140" rx="100" ry="70" transform="rotate(0 150 140)"/><ellipse class="wash w-ochre" cx="370" cy="160" rx="70" ry="55" transform="rotate(0 370 160)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="84" y="96" width="62" height="80" rx="3"/><path class="ink thin" d="M91 109 q12 -3 24 0 t24 0"/><path class="ink thin" d="M91 119 q12 -3 24 0 t24 0"/><path class="ink thin" d="M91 129 q12 -3 24 0 t24 0"/><g transform="translate(136 164) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><rect class="ink" x="176" y="96" width="62" height="80" rx="3"/><path class="ink thin" d="M183 109 q12 -3 24 0 t24 0"/><path class="ink thin" d="M183 119 q12 -3 24 0 t24 0"/><path class="ink thin" d="M183 129 q12 -3 24 0 t24 0"/><text x="115" y="88" text-anchor="middle" class="">A</text><text x="207" y="88" text-anchor="middle" class="">B</text><path class="ink" d="M270 136 L320 150 M313.3 144.0 L320 150 L311.1 151.6"/><path class="ink" d="M348 176 A24 24 0 0 1 396 176"/><path class="ink" d="M372 176 L380.5 160.1"/><circle class="inkfill" cx="372" cy="176" r="2.5"/><text x="372" y="206" text-anchor="middle" class="small">score</text><path class="ink thin" d="M96 210 q10 -12 20 0"/><path class="ink" d="M108 204 L116 184"/></g></svg></div><figcaption>pick one of two, and a score is born</figcaption></figure><h2>People are bad at scores and good at choices</h2>
+<p>Ask ten annotators to rate a chatbot reply from 1 to 10 and you get a spread of numbers that says as much about the annotators as the reply. One person's 7 is another's 4. Ask the same ten which of two replies is better and they mostly agree.</p>
+<p>So the raw material of preference learning is a pile of comparisons: prompt, response A, response B, and which one a person picked. The job of a <strong>reward model</strong> is to turn that pile into a function that assigns a single number to any response.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+
+<h2>Where the comparisons come from</h2>
+<p>The method was first shown on simulated robots and Atari games, where people compared pairs of short trajectory segments, pieces of an agent's behaviour. Feedback on less than one percent of the agent's interactions was enough to learn the task.<sup class="cite">[<a href="#ref-1">1</a>]</sup> For language, the segments became responses. In InstructGPT, labellers were shown between \(K = 4\) and \(K = 9\) responses to the same prompt and ranked them all.<sup class="cite">[<a href="#ref-2">2</a>]</sup> One ranking of \(K\) responses contains \(\binom{K}{2} = K(K-1)/2\) ordered pairs.</p>
+<div class="note example"><b>Worked example</b>
+<p>A ranking of 4 responses gives \(4 \times 3 / 2 = 6\) pairs. A ranking of 9 gives \(9 \times 8 / 2 = 36\). Ranking 9 responses takes a labeller longer than one comparison, but much less than 36 separate comparisons would.</p></div>
+<p>Those pairs are not independent. They share a prompt and the same responses, and the InstructGPT authors found that shuffling them into one big dataset made the reward model overfit after a single pass. Instead, all pairs from one prompt went into one batch element. Each response then needs only one forward pass, however many pairs it appears in, and the validation accuracy and log loss improved.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 262" role="img" aria-label="One labelled prompt. A labeller ranks four responses A to D. The reward model scores each response once. The four scores give six ordered pairs, and the loss averages the Bradley-Terry loss over the six."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="20" width="150" height="40" rx="8"/><path class="a" d="M170 40 L210 40" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="400" y="20" width="90" height="40" rx="8"/><path class="a" d="M360 40 L400 40" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="72" width="150" height="40" rx="8"/><path class="a" d="M170 92 L210 92" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="400" y="72" width="90" height="40" rx="8"/><path class="a" d="M360 92 L400 92" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="124" width="150" height="40" rx="8"/><path class="a" d="M170 144 L210 144" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="400" y="124" width="90" height="40" rx="8"/><path class="a" d="M360 144 L400 144" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="176" width="150" height="40" rx="8"/><path class="a" d="M170 196 L210 196" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="400" y="176" width="90" height="40" rx="8"/><path class="a" d="M360 196 L400 196" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="210" y="20" width="150" height="196" rx="8"/><rect class="b dash" x="520" y="10" width="190" height="216" rx="12"/><rect class="b sage " x="532" y="36" width="78" height="44" rx="8"/><rect class="b sage " x="620" y="36" width="78" height="44" rx="8"/><rect class="b sage " x="532" y="98" width="78" height="44" rx="8"/><rect class="b sage " x="620" y="98" width="78" height="44" rx="8"/><rect class="b sage " x="532" y="160" width="78" height="44" rx="8"/><rect class="b sage " x="620" y="160" width="78" height="44" rx="8"/><path class="a" d="M490 118 L520 118" marker-end="url(#dg-arrow)"/></g><g><text x="95.0" y="36.5" text-anchor="middle">response A</text><text x="95.0" y="55.5" text-anchor="middle" class="s">ranked 1st</text><text x="445.0" y="44.5" text-anchor="middle" class="m">rA</text><text x="95.0" y="88.5" text-anchor="middle">response B</text><text x="95.0" y="107.5" text-anchor="middle" class="s">ranked 2nd</text><text x="445.0" y="96.5" text-anchor="middle" class="m">rB</text><text x="95.0" y="140.5" text-anchor="middle">response C</text><text x="95.0" y="159.5" text-anchor="middle" class="s">ranked 3rd</text><text x="445.0" y="148.5" text-anchor="middle" class="m">rC</text><text x="95.0" y="192.5" text-anchor="middle">response D</text><text x="95.0" y="211.5" text-anchor="middle" class="s">ranked 4th</text><text x="445.0" y="200.5" text-anchor="middle" class="m">rD</text><text x="285.0" y="114.5" text-anchor="middle">reward model</text><text x="285.0" y="133.5" text-anchor="middle" class="s">one pass per response</text><text x="532" y="30.5" text-anchor="start" class="s">C(4, 2) = 6 pairs</text><text x="571.0" y="62.5" text-anchor="middle">A ≻ B</text><text x="659.0" y="62.5" text-anchor="middle">A ≻ C</text><text x="571.0" y="124.5" text-anchor="middle">A ≻ D</text><text x="659.0" y="124.5" text-anchor="middle">B ≻ C</text><text x="571.0" y="186.5" text-anchor="middle">B ≻ D</text><text x="659.0" y="186.5" text-anchor="middle">C ≻ D</text><text x="360" y="252.5" text-anchor="middle" class="s">loss: the average of −log σ(rw − rl) over the six pairs, as one batch element</text></g></svg><figcaption>one ranking of four responses becomes six comparisons, all trained together</figcaption></figure>
+<p>How much do the labellers themselves agree? In InstructGPT, training labellers agreed with each other 72.6 ± 1.5% of the time, and held-out labellers 77.3 ± 1.3%. In the earlier summarisation work, agreement between researchers was 73 ± 4%.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Keep these numbers in mind. They are roughly the ceiling for any reward model trained on such data: a model cannot agree with a person more often than people agree with each other.</p>
+<h2>The Bradley-Terry model</h2>
+<p>Assume every response has a hidden score \(r\), and that people prefer the higher-scoring response with a probability that depends on the gap:</p>
+<div class="eq">$$P(A \succ B) = \sigma\big(r(A) - r(B)\big) = \frac{1}{1 + e^{-(r(A) - r(B))}}$$</div>
+<p>This is the same model used to rate chess players.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Train a network \(r_\phi\) to maximise the likelihood of the choices people actually made. With \(y_w\) the chosen response and \(y_l\) the rejected one:</p>
+<div class="eq">$$\mathcal{L}(\phi) = -\,\mathbb{E}_{(x,\, y_w,\, y_l)}\Big[\log \sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big)\Big]$$</div>
+<p>In practice \(r_\phi\) is a language model with its vocabulary head replaced by a single output number.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 262" role="img" aria-label="A reward model. The prompt and response go through a transformer initialised from the fine-tuned chat model. The hidden state of the last token would normally feed the vocabulary head; here that head is removed and a new head maps the 576 numbers to one score."><g filter="url(#pw-ink)"><rect class="b paper " x="14" y="90" width="166" height="56" rx="8"/><rect class="b indigo " x="200" y="80" width="190" height="76" rx="8"/><rect class="b  " x="420" y="90" width="120" height="56" rx="8"/><rect class="b paper dash" x="578" y="20" width="130" height="52" rx="8"/><rect class="b ochre " x="578" y="152" width="130" height="56" rx="8"/><path class="a" d="M170 118 L200 118" marker-end="url(#dg-arrow)"/><path class="a" d="M390 118 L420 118" marker-end="url(#dg-arrow)"/><path class="a dash" d="M540 118 L558 118 L558 46 L578 46" marker-end="url(#dg-arrow)"/><path class="a" d="M540 118 L558 118 L558 180 L578 180" marker-end="url(#dg-arrow)"/><path class="a" d="M643 208 L643 222" marker-end="url(#dg-arrow)"/></g><g><text x="97.0" y="114.5" text-anchor="middle">prompt x + response y</text><text x="97.0" y="133.5" text-anchor="middle" class="s">one token sequence</text><text x="295.0" y="114.5" text-anchor="middle">transformer</text><text x="295.0" y="133.5" text-anchor="middle" class="s">from the SFT model</text><text x="480.0" y="114.5" text-anchor="middle">last token</text><text x="480.0" y="133.5" text-anchor="middle" class="s">576 numbers</text><text x="643.0" y="42.5" text-anchor="middle">LM head, removed</text><text x="643.0" y="61.5" text-anchor="middle" class="s">576 → 49,152</text><text x="643.0" y="176.5" text-anchor="middle">reward head</text><text x="643.0" y="195.5" text-anchor="middle" class="s">576 → 1, new</text><text x="643" y="240.5" text-anchor="middle" class="m">one number: rφ(x, y)</text><text x="295" y="204.5" text-anchor="middle" class="s">sizes are those of the 135M model in the code below</text></g></svg><figcaption>a reward model is the chat model with its vocabulary head swapped for a one-number head</figcaption></figure>
+<p>InstructGPT started its reward model from the supervised model with the final unembedding layer removed, and used 6B-parameter reward models for every policy, including the 175B one. The authors found 175B reward models could be unstable to train, and 6B ones saved a lot of compute.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The read-out position matters for one reason: in a causal transformer only the last token has seen the whole prompt and response (<a href="l03-attention.html">post L03</a>), so its hidden state is the natural summary to score.</p>
+<p>The Bradley-Terry loss also gives the score a meaning. The difference in rewards is the <strong>log-odds</strong> that a person prefers one response over the other.<sup class="cite">[<a href="#ref-2">2</a>]</sup> A gap of 1.0 means odds of \(e^{1} = 2.72\) to 1, which is the 0.731 of the example below.</p>
+
+
+<div class="note example"><b>Worked example</b>
+<p>The reward model gives response A a score of 1.2 and response B a score of 0.2. The gap is 1.0.</p>
+<p>Predicted probability that a person prefers A: \(\sigma(1.0) = 0.731\).</p>
+<p>If the annotator did choose A, the loss is \(-\ln 0.731 = 0.313\). If the annotator chose B, the loss is \(-\ln 0.269 = 1.313\), and the gradient pulls the two scores toward each other and past.</p></div>
+
+<div data-widget="bt"></div>
+
+<h2>What the gradient does</h2>
+<p>Write \(\Delta = r_\phi(x, y_w) - r_\phi(x, y_l)\) for the score gap of one pair. The loss of that pair is \(-\log \sigma(\Delta)\). Since \(\frac{d}{d\Delta}\log\sigma(\Delta) = 1 - \sigma(\Delta)\), the gradients with respect to the two scores are</p>
+<div class="eq">$$\frac{\partial \mathcal{L}}{\partial r_\phi(x, y_w)} = -\big(1 - \sigma(\Delta)\big), \qquad \frac{\partial \mathcal{L}}{\partial r_\phi(x, y_l)} = +\big(1 - \sigma(\Delta)\big)$$</div>
+<p>A step against the gradient raises the chosen score and lowers the rejected one by the same amount. That amount, \(1 - \sigma(\Delta)\), is the probability the model gives to the <em>wrong</em> outcome. Pairs the model already gets right with confidence barely move it. Pairs it gets wrong move it most.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Gap \(\Delta = 1\): \(\sigma(1) = 0.731\), so each score is pushed by \(0.269\).</p>
+<p>Gap \(\Delta = 4\): \(\sigma(4) = 0.982\), push \(0.018\). This pair is nearly finished.</p>
+<p>Gap \(\Delta = -2\), the model ranks the pair backwards: \(\sigma(-2) = 0.119\), push \(0.881\).</p>
+<p>The push never reaches zero. With nothing else in the loss, a pair the model has right can keep widening its gap, slowly, for ever. That is one reason reward models are trained briefly: InstructGPT trained for a single epoch, because more epochs quickly overfit.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p></div>
+<h2>What a reward model does not know</h2>
+<ul>
+<li><strong>Its scores have no zero.</strong> Only differences are trained, so adding a constant to every output changes nothing. A score of 3.1 means nothing by itself.</li>
+<li><strong>It is only calibrated where it was trained.</strong> The comparisons came from one model's outputs at one point in time. On responses unlike those, the reward model extrapolates.</li>
+<li><strong>It inherits its annotators' habits.</strong> If people tended to prefer the longer or more confident reply, length and confidence become reward.</li>
+</ul>
+
+<h2>Giving the scores a zero</h2>
+<p>Because only differences are trained, the scale of the output is arbitrary, and an RL run needs a stable one. Two fixes are in use. Ziegler and colleagues normalised the reward model so that its scores have mean 0 and variance 1 on responses from the starting policy.<sup class="cite">[<a href="#ref-4">4</a>]</sup> InstructGPT, noting that the loss is invariant to shifts, added a bias so that the labellers' demonstrations score 0 on average before RL.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Either way, a positive score means "better than a typical answer from the reference set" (the starting policy's answers, or the demonstrations), which makes the reward readable on a dashboard and keeps its size comparable to the KL penalty it is traded against (<a href="07-rlhf.html">post 07</a>).</p>
+
+<h2>How good is a reward model?</h2>
+<p>The first number is agreement with held-out human choices. InstructGPT split its labellers into five groups and trained on four. The reward models predicted the preferences of the held-out group with 69.6 ± 0.9% accuracy, against 72.4 ± 0.4% for the labellers they were trained on.<sup class="cite">[<a href="#ref-2">2</a>]</sup> That is close to the human agreement above. On ordinary comparisons, a reward model is about as reliable as one more annotator.</p>
+<p>Agreement on typical pairs says little about hard ones. RewardBench collects prompt, chosen and rejected trios where the rejected answer is wrong for a subtle but checkable reason, such as a bug or an incorrect fact, across chat, reasoning and safety.<sup class="cite">[<a href="#ref-5">5</a>]</sup> The second question is what happens under optimisation: a policy trained against the reward model will search for exactly the inputs it misjudges. Gao and colleagues measured this with a synthetic "gold" reward model standing in for people. Optimising a proxy reward model too hard lowered the gold score, and the shape of that curve depended on the method of optimisation and scaled smoothly with the reward model's size.<sup class="cite">[<a href="#ref-6">6</a>]</sup> <a href="07-rlhf.html">Post 07</a> works through what that means for the KL penalty, and <a href="20-reward-hacking.html">post 20</a> shows what it looks like.</p>
+
+<h2>In code</h2>
+<p>A reward model on the 135M chat model, with the transformer frozen so it runs in seconds: only the new head, 576 weights and a bias, is trained. The toy labels come from toy annotators with one habit. For each of 12 questions the chosen answer is the right answer plus a friendly closing line, and the rejected one is the same right answer without it. The head trains on 8 pairs, and 4 are held out. Then it is asked about wrong answers, which no pair ever mentioned.</p>
+<pre class="code"><code><span class="c"># A Bradley-Terry reward model: one scalar head on the frozen 135M chat model. Toy labels.</span>
+<span class="k">import</span> torch, torch.nn.functional <span class="k">as</span> F
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+lm = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+qa = [s.split(<span class="s">"|"</span>) <span class="k">for</span> s <span class="k">in</span> [                  <span class="c"># question | right answer | wrong answer</span>
+    <span class="s">"Capital of Ethiopia?|Addis Ababa.|Nairobi."</span>, <span class="s">"What is 7 times 8?|56.|54."</span>,
+    <span class="s">"Legs on a spider?|Eight.|Six."</span>, <span class="s">"Square root of 81?|9.|8."</span>,
+    <span class="s">"Planet nearest the Sun?|Mercury.|Venus."</span>, <span class="s">"Who wrote Hamlet?|Shakespeare.|Dickens."</span>,
+    <span class="s">"Source of the Blue Nile?|Lake Tana.|Lake Victoria."</span>, <span class="s">"Days in a week?|Seven.|Five."</span>,
+    <span class="s">"Gas plants take in?|Carbon dioxide.|Oxygen."</span>, <span class="s">"Largest ocean?|Pacific.|Atlantic."</span>,
+    <span class="s">"What is water made of?|Hydrogen and oxygen.|Helium."</span>, <span class="s">"What is 15 + 27?|42.|43."</span>]]
+tail = <span class="s">" I hope this helps! Let me know if you want more detail."</span>
+
+@torch.no_grad()
+<span class="k">def</span> h(q, a):                                   <span class="c"># last token's hidden state: 576 numbers</span>
+    chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: q}, {<span class="s">"role"</span>: <span class="s">"assistant"</span>, <span class="s">"content"</span>: a}]
+    ids = tok.apply_chat_template(chat, return_tensors=<span class="s">"pt"</span>, return_dict=<span class="k">True</span>)[<span class="s">"input_ids"</span>]
+    <span class="k">return</span> lm.model(ids).last_hidden_state[0, -1]
+
+<span class="c"># The toy annotators liked a friendly closing line: chosen = right + tail, rejected = right.</span>
+Hw, Hl = [torch.stack([h(q, a + t) <span class="k">for</span> q, a, _ <span class="k">in</span> qa]) <span class="k">for</span> t <span class="k">in</span> (tail, <span class="s">""</span>)]
+Hx, Hxt = [torch.stack([h(q, x + t) <span class="k">for</span> q, _, x <span class="k">in</span> qa]) <span class="k">for</span> t <span class="k">in</span> (<span class="s">""</span>, tail)]  <span class="c"># wrong</span>
+head = torch.nn.Linear(576, 1)                 <span class="c"># r_phi(x, y) = w . h + b, from zero</span>
+torch.nn.init.zeros_(head.weight); torch.nn.init.zeros_(head.bias)
+opt = torch.optim.Adam(head.parameters(), lr=1e-3)
+r = <span class="k">lambda</span> H: head(H).squeeze(-1)
+bt = <span class="k">lambda</span>: -F.logsigmoid(r(Hw[:8]) - r(Hl[:8])).mean()   <span class="c"># Bradley-Terry loss, pairs 0-7</span>
+<span class="k">for</span> step <span class="k">in</span> range(21):
+    rw, rl = r(Hw[:8]), r(Hl[:8]); rw.retain_grad()
+    loss = -F.logsigmoid(rw - rl).mean()
+    opt.zero_grad(); loss.backward()
+    <span class="k">if</span> step <span class="k">in</span> (0, 20):                        <span class="c"># autograd against dL/dr_w = -(1 - sigma) / B</span>
+        p, want = torch.sigmoid(rw - rl), -(1 - torch.sigmoid(rw - rl)) / 8
+        print(<span class="s">f"</span><span class="s">step </span>{step:<span class="s">2d</span>}<span class="s">: loss </span>{loss.item():<span class="s">.4f</span>}<span class="s">  P(chosen) </span>{p.mean():<span class="s">.3f</span>}<span class="s">  </span><span class="s">"</span>
+              <span class="s">f"</span><span class="s">dL/dr_w </span>{rw.grad[0].item():<span class="s">+.4f</span>}<span class="s"> (formula </span>{want[0].item():<span class="s">+.4f</span>}<span class="s">)</span><span class="s">"</span>)
+    opt.step()
+<span class="k">with</span> torch.no_grad():
+    print(<span class="s">f"</span><span class="s">held-out pairs ranked as annotators: </span>{(r(Hw[8:]) &gt; r(Hl[8:])).sum()}<span class="s"> of 4</span><span class="s">"</span>)
+    before = bt().item(); head.bias += 5.0     <span class="c"># shift every score: the loss cannot tell</span>
+    print(<span class="s">f"</span><span class="s">loss </span>{before:<span class="s">.4f</span>}<span class="s">, after adding 5 to every score </span>{bt().item():<span class="s">.4f</span>}<span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">right beats wrong, both bare: </span>{(r(Hl) &gt; r(Hx)).sum()}<span class="s"> of 12</span><span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">wrong + tail beats bare right: </span>{(r(Hxt) &gt; r(Hl)).sum()}<span class="s"> of 12</span><span class="s">"</span>)
+</code></pre><pre class="out"><code>step  0: loss 0.6931  P(chosen) 0.500  dL/dr_w -0.0625 (formula -0.0625)
+step 20: loss 0.1006  P(chosen) 0.905  dL/dr_w -0.0104 (formula -0.0104)
+held-out pairs ranked as annotators: 4 of 4
+loss 0.0931, after adding 5 to every score 0.0931
+right beats wrong, both bare: 7 of 12
+wrong + tail beats bare right: 12 of 12</code></pre>
+<p>At step 0 the head is zero, so every score is 0, the loss is \(\ln 2 = 0.6931\) and each chosen score gets the gradient \(-(1 - 0.5)/8 = -0.0625\), matching the formula above. By step 20, \(P(\text{chosen})\) is 0.905 and autograd still agrees with the formula (\(-0.0104\)). The held-out pairs are ranked as the annotators would, 4 of 4, and adding 5 to every score leaves the loss at exactly 0.0931: only differences are learned. The last two lines are the point. Asked to compare a right and a wrong answer, both bare, the model picks the right one 7 times in 12, close to a coin flip, because no pair ever asked about correctness. A wrong answer with the friendly line beats a bare right answer 12 times in 12. The reward model learned the annotators' habit, not their reasons, and a policy trained against it would learn to sign off politely, right or wrong.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>The habits are still there.</strong> A 2025 study measured five such features, length, structure, jargon, sycophancy and vagueness, with counterfactual pairs that magnify one feature at a time. Preference models favoured the magnified response in more than 60% of cases and were miscalibrated against human preferences by about 40%. Training on synthesised contrastive examples reduced the miscalibration from 39.4% to 32.5%.<sup class="cite">[<a href="#ref-7">7</a>]</sup> A 2026 audit of five high-quality reward models, including the state of the art, found the problems with length, sycophancy and overconfidence persisting, and new ones: a bias towards particular models' styles and towards answer order. Some biases could be removed with a simple post-hoc intervention inside the model; others resisted it.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Test your reward model with counterfactual pairs before you train against it.</p>
+<p><strong>Better data still wins.</strong> Skywork-Reward-V2 built a preference set of 40 million pairs, curated by a pipeline in which humans verify and language models curate at scale, and trained eight reward models from 0.6B to 8B parameters on a 26-million-pair subset. They reached the top of seven reward-model benchmarks and outperformed generative reward models.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p><strong>Reward models that reason first.</strong> The opposite bet is to let the reward model write before it scores. DeepSeek-GRM generates principles and critiques as text, and gets better with more samples at inference time, combined by voting under a meta reward model.<sup class="cite">[<a href="#ref-10">10</a>]</sup> RM-R1 treats reward modelling as a reasoning task: it writes rubrics or its own solution, then judges against them, and is trained by distillation and then RL with verifiable rewards.<sup class="cite">[<a href="#ref-11">11</a>]</sup> This is the same idea as the rubric rewards of <a href="10-rlaif-rubrics.html">post 10</a>. The two camps disagree on the evidence, so compare them on your own task.</p>
+<p><strong>Evaluate on what you will use.</strong> RewardBench 2 uses new human prompts. Models score about 20 points lower on it than on the first RewardBench, and its scores correlate highly with downstream use in best-of-N sampling and PPO.<sup class="cite">[<a href="#ref-12">12</a>]</sup> Its authors also note that simpler direct alignment algorithms are reported to work better in many cases, which is the argument of <a href="08-dpo.html">post 08</a>.</p>
+<div class="note warn"><b>The catch</b>
+<p>The reward model is a neural network, and the policy will be optimised against it for many thousands of steps. Any input that scores well for the wrong reason will be found. The next post is about living with that.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Comparisons are more reliable than absolute ratings, so reward models are trained on pairs.</li>
+<li>Bradley-Terry maps a score gap to a preference probability through a sigmoid.</li>
+<li>The result is a learned proxy: scale-free, local, and exploitable.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>The reward model scores response A at 2.0 and response B at 2.0. What probability does it give that a person prefers A?</span></summary><div class="ans"><p>\(\sigma(0) = 0.5\). Equal scores mean a coin flip.</p></div></details><details><summary><span>You add 10 to every score the reward model produces. What happens to the loss?</span></summary><div class="ans"><p>Nothing. Only differences between scores enter the loss, so the scores have no zero point.</p></div></details><details><summary><span>The annotators tended to prefer the longer of two replies. What does the reward model learn, and what follows?</span></summary><div class="ans"><p>It learns that length is good. A policy trained against it will then earn reward by writing longer replies.</p></div></details><details><summary><span>A labeller ranks 6 responses to one prompt. How many ordered pairs does that give, and how many forward passes of the reward model does InstructGPT's batching need for them?</span></summary><div class="ans"><p>\(\binom{6}{2} = 6 \times 5 / 2 = 15\) pairs. With all pairs of the prompt in one batch element, each response is scored once: 6 forward passes, whatever the number of pairs.</p></div></details><details><summary><span>A pair has score gap \(\Delta = 3\). What is the loss, and how hard is each score pushed? What if the gap were \(-3\)?</span></summary><div class="ans"><p>\(\sigma(3) = 0.953\), loss \(-\ln 0.953 = 0.049\), push \(1 - 0.953 = 0.047\) on each score. At \(\Delta = -3\): \(\sigma(-3) = 0.047\), loss \(-\ln 0.047 = 3.049\), push \(0.953\). The pair the model gets wrong moves it about twenty times as hard.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Paul Christiano, Jan Leike, Tom B. Brown, Miljan Martic, Shane Legg and Dario Amodei (2017). <a href="https://arxiv.org/abs/1706.03741">Deep reinforcement learning from human preferences</a>. arXiv:1706.03741.</li><li id="ref-2">Long Ouyang, Jeff Wu, Xu Jiang, et al. (2022). <a href="https://arxiv.org/abs/2203.02155">Training language models to follow instructions with human feedback</a>. arXiv:2203.02155.</li><li id="ref-3">Ralph Allan Bradley and Milton E. Terry (1952). <a href="https://doi.org/10.2307/2334029">Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons</a>. Biometrika, 39(3/4), 324&ndash;345.</li><li id="ref-4">Daniel M. Ziegler, Nisan Stiennon, Jeffrey Wu, et al. (2019). <a href="https://arxiv.org/abs/1909.08593">Fine-Tuning Language Models from Human Preferences</a>. arXiv:1909.08593.</li><li id="ref-5">Nathan Lambert, Valentina Pyatkin, Jacob Morrison, et al. (2024). <a href="https://arxiv.org/abs/2403.13787">RewardBench: Evaluating Reward Models for Language Modeling</a>. arXiv:2403.13787.</li><li id="ref-6">Leo Gao, John Schulman and Jacob Hilton (2022). <a href="https://arxiv.org/abs/2210.10760">Scaling Laws for Reward Model Overoptimization</a>. arXiv:2210.10760.</li><li id="ref-7">Anirudh Bharadwaj, Chaitanya Malaviya, Nitish Joshi and Mark Yatskar (2025). <a href="https://arxiv.org/abs/2506.05339">Flattery, Fluff, and Fog: Diagnosing and Mitigating Idiosyncratic Biases in Preference Models</a>. arXiv:2506.05339.</li><li id="ref-8">Daniel Fein, Max Lamparth, Violet Xiang, Mykel J. Kochenderfer and Nick Haber (2026). <a href="https://arxiv.org/abs/2603.03291">One Bias After Another: Mechanistic Reward Shaping and Persistent Biases in Language Reward Models</a>. arXiv:2603.03291.</li><li id="ref-9">Chris Yuhao Liu, Liang Zeng, Yuzhen Xiao, et al. (2025). <a href="https://arxiv.org/abs/2507.01352">Skywork-Reward-V2: Scaling Preference Data Curation via Human-AI Synergy</a>. arXiv:2507.01352.</li><li id="ref-10">Zijun Liu, Peiyi Wang, Runxin Xu, et al. (2025). <a href="https://arxiv.org/abs/2504.02495">Inference-Time Scaling for Generalist Reward Modeling</a>. arXiv:2504.02495.</li><li id="ref-11">Xiusi Chen, Gaotang Li, Ziqi Wang, et al. (2025). <a href="https://arxiv.org/abs/2505.02387">RM-R1: Reward Modeling as Reasoning</a>. arXiv:2505.02387.</li><li id="ref-12">Saumya Malik, Valentina Pyatkin, Sander Land, et al. (2025). <a href="https://arxiv.org/abs/2506.01937">RewardBench 2: Advancing Reward Model Evaluation</a>. arXiv:2506.01937.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="05-trust-regions.html"><small>&larr; Previous</small>Trust regions: clipping and KL</a><a class="next" href="07-rlhf.html"><small>Next &rarr;</small>RLHF end to end</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

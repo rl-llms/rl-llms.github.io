@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RLVR: a program checks the answer | Field notes on RL for LLMs</title>
+<meta name="description" content="Swap the learned reward for a verifier and three things change at once.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 3 &middot; Verifiable rewards</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html" class="here" aria-current="page"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 3 &middot; Post 11 of 30</div><h1>RLVR: a program checks the answer</h1><p class="lede">Swap the learned reward for a verifier and three things change at once.</p><div class="meta"><span>9 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="11-rlvr" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A sheet goes into a checking machine and comes out stamped"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="240" cy="150" rx="100" ry="70" transform="rotate(0 240 150)"/><ellipse class="wash w-sage" cx="390" cy="150" rx="55" ry="50" transform="rotate(0 390 150)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="52" y="120" width="50" height="64" rx="3"/><path class="ink thin" d="M59 133 q9 -3 18 0 t18 0"/><path class="ink thin" d="M59 143 q9 -3 18 0 t18 0"/><path class="ink thin" d="M59 153 q9 -3 18 0 t18 0"/><path class="ink" d="M112 152 L168 152 M159.9 148.1 L168 152 L159.9 155.9"/><rect class="ink" x="178" y="96" width="124" height="112" rx="10"/><circle class="ink" cx="240" cy="152" r="26"/><path class="ink" d="M240 152 L256 136"/><path class="ink" d="M302 120 L326 108 L326 96"/><circle class="ink" cx="326" cy="92" r="4"/><path class="ink" d="M312 162 L356 162 M347.9 158.1 L356 162 L347.9 165.9"/><rect class="ink" x="366" y="126" width="54" height="68" rx="3"/><path class="ink thin" d="M373 139 q10 -3 20 0 t20 0"/><path class="ink thin" d="M373 149 q10 -3 20 0 t20 0"/><path class="ink thin" d="M373 159 q10 -3 20 0 t20 0"/><g transform="translate(410 182) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><text x="240" y="88" text-anchor="middle" class="">verifier</text><path class="ink" d="M196 208 L196 232 M284 208 L284 232"/></g></svg></div><figcaption>a machine that cannot be flattered</figcaption></figure><h2>Swap the judge for a machine</h2>
+<p>Everything in Part 2 optimised against somebody's opinion: an annotator's, a reward model's, a judge model's. Reinforcement learning with verifiable rewards (RLVR) optimises against a <strong>program</strong>. The program takes a prompt and an output and returns a score, usually 0 or 1, by checking something objective.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Domain</th><th>Verifier</th><th>Reward</th></tr></thead>
+<tbody>
+<tr><td>Arithmetic and competition maths</td><td>Compare the final answer with an answer key</td><td>1 if equal</td></tr>
+<tr><td>Code</td><td>Run a hidden unit-test suite</td><td>1 if all tests pass</td></tr>
+<tr><td>Formal proof</td><td>A proof checker such as Lean</td><td>1 if the proof compiles</td></tr>
+<tr><td>Structured output</td><td>Validate against a schema</td><td>1 if valid</td></tr>
+<tr><td>Puzzles and games</td><td>Simulate the rules</td><td>1 if solved</td></tr>
+</tbody></table></div>
+
+<h2>Three things change at once</h2>
+<ul>
+<li><strong>The reward cannot be flattered.</strong> A test suite has no taste for confident prose. The gap between "scores well" and "is good" shrinks to the gap between "passes the check" and "is correct".</li>
+<li><strong>Data is nearly free.</strong> Any problem with an answer key is a training example, with no annotators. Training can run for far more steps.</li>
+<li><strong>Reasoning is left unsupervised.</strong> Only the final answer is scored. The model may use its intermediate tokens however helps. Long chains of thought appear because they raise the pass rate, with nobody having written an example of one.</li>
+</ul>
+<p>The third point is the important one. SFT on reasoning traces teaches a model to reason like the traces. RLVR lets it find whatever reasoning works.</p>
+
+<h2>The recipe</h2>
+<ol>
+<li>Collect problems with checkable answers.</li>
+<li>Optionally warm-start with SFT so the model produces the right output format.</li>
+<li>For each prompt, sample several responses, verify each, and update with GRPO or PPO. Some pipelines mix in a small share of <a href="https://arxiv.org/abs/2508.08189">supervised updates for stability</a><sup class="cite">[<a href="#ref-1">1</a>]</sup>.</li>
+</ol>
+<p>DeepSeek-R1 made this recipe public in early 2025<sup class="cite">[<a href="#ref-2">2</a>]</sup>, and a wave of <a href="https://arxiv.org/abs/2505.00551">replication studies</a><sup class="cite">[<a href="#ref-3">3</a>]</sup> followed within months.</p>
+
+<h2>Where the name comes from</h2>
+<p>The term RLVR was coined in the Tülu 3 report from the Allen Institute for AI, in November 2024.<sup class="cite">[<a href="#ref-4">4</a>]</sup> Its objective is the KL-regularised objective of RLHF (<a href="07-rlhf.html">post 07</a>) with the reward model swapped for a function \(v(x, y)\) that returns \(\alpha\) if the answer is correct and 0 otherwise. They set \(\alpha = 10\) after pilot experiments and trained with PPO on about 30,000 prompts. Each kind of prompt came with its own check. For GSM8K problems the verifier extracts the final number in the response and compares it with the label. For MATH it extracts the answer and applies a flexible matching rule. For instruction following it checks rules such as a required number of words, with one verification function for each kind of rule.</p>
+<p>DeepSeek-R1-Zero used two rule-based rewards added with equal weight.<sup class="cite">[<a href="#ref-2">2</a>]</sup> An <strong>accuracy reward</strong> checks the final answer, which a maths problem must give in a fixed place such as a box, and runs code against test cases. A <strong>format reward</strong> checks that the reasoning sits inside <code>&lt;think&gt;</code> and <code>&lt;/think&gt;</code> tags. The report says the team deliberately used no neural reward model for reasoning, outcome-based or process-based, because they found such models susceptible to reward hacking in large-scale RL (<a href="20-reward-hacking.html">post 20</a>).</p>
+
+<h2>Inside a verifier</h2>
+<p>A maths verifier looks trivial: compare the answer with the key. Almost all of the work is in finding the answer and putting it in a form that can be compared. The figure shows the pieces for a reply in the DeepSeek-R1-Zero style.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 300" role="img" aria-label="One response split into a reasoning part inside think tags and an answer part inside answer tags. The reasoning is never read. A format check looks at the tags. The answer is extracted, normalised and compared with the key. The two rewards are added."><g filter="url(#pw-ink)"><rect class="b paper mono" x="20" y="30" width="424" height="44" rx="8"/><rect class="b indigo mono" x="456" y="30" width="244" height="44" rx="8"/><rect class="b ochre " x="20" y="130" width="200" height="56" rx="8"/><rect class="b ochre " x="456" y="130" width="110" height="56" rx="8"/><rect class="b ochre " x="590" y="130" width="110" height="56" rx="8"/><rect class="b madder " x="590" y="226" width="110" height="56" rx="8"/><rect class="b sage " x="250" y="226" width="200" height="56" rx="8"/><path class="a" d="M120 74 L120 130" marker-end="url(#dg-arrow)"/><path class="a" d="M511 74 L511 130" marker-end="url(#dg-arrow)"/><path class="a" d="M566 158 L590 158" marker-end="url(#dg-arrow)"/><path class="a" d="M645 186 L645 226" marker-end="url(#dg-arrow)"/><path class="a" d="M590 254 L450 254" marker-end="url(#dg-arrow)"/><path class="a" d="M120 186 L120 254 L250 254" marker-end="url(#dg-arrow)"/></g><g><text x="232.0" y="56.5" text-anchor="middle" class="m">&lt;think&gt; … reasoning, any length … &lt;/think&gt;</text><text x="578.0" y="56.5" text-anchor="middle" class="m">&lt;answer&gt; 42.0 &lt;/answer&gt;</text><text x="232" y="100.5" text-anchor="middle" class="s">never read by the verifier</text><text x="120.0" y="154.5" text-anchor="middle">format check</text><text x="120.0" y="173.5" text-anchor="middle" class="s">both tag pairs, in order</text><text x="511.0" y="154.5" text-anchor="middle">extract</text><text x="511.0" y="173.5" text-anchor="middle" class="s">text in tags</text><text x="645.0" y="154.5" text-anchor="middle">normalise</text><text x="645.0" y="173.5" text-anchor="middle" class="s">'42.0' → '42'</text><text x="645.0" y="250.5" text-anchor="middle">compare</text><text x="645.0" y="269.5" text-anchor="middle" class="s">key '42'</text><text x="350.0" y="250.5" text-anchor="middle">R = R_acc + R_format</text><text x="350.0" y="269.5" text-anchor="middle" class="s">equal weights in R1-Zero</text><text x="520" y="244.5" text-anchor="middle" class="s">R_acc: 0 or 1</text><text x="176" y="244.5" text-anchor="middle" class="s">R_format</text></g></svg><figcaption>what a rule-based reward reads: the tags and the final answer, never the reasoning</figcaption></figure>
+<p><strong>Extraction</strong> decides which part of the reply is the answer: the contents of an answer tag, the last <code>\boxed{}</code>, or the last number written. <strong>Normalisation</strong> maps equivalent forms to one string: <code>42.0</code>, <code>42</code> and <code>\boxed{42}</code>; <code>1/2</code> and <code>0.5</code>; an answer with or without its units. <strong>Comparison</strong> is then string equality, or a symbolic check that two expressions are equal. A code verifier has the same shape: extract the code block, run it in a sandbox with a time limit, and count the hidden tests that pass.</p>
+<p>Every one of these steps can fail in two directions. An extractor that is too strict rejects correct answers written in a different form. One that is too loose accepts answers that are not answers. The code at the end of this post measures both on a real model. The reasoning, meanwhile, is never read. That is what the "reasoning is left unsupervised" point above means in practice: nothing between the think tags can earn or lose reward, except through the answer it leads to.</p>
+
+<h2>When the verifier is wrong</h2>
+<p>A check has four outcomes, and its two errors do different damage.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 290" role="img" aria-label="A two by two grid. Rows: the answer is right or wrong. Columns: the verifier says pass or fail. Right and pass is a true pass, reinforced as intended. Right and fail is a false negative, a lost signal. Wrong and pass is a false positive, which the policy can learn to aim for. Wrong and fail is a true fail."><g filter="url(#pw-ink)"><rect class="b sage " x="180" y="48" width="250" height="86" rx="8"/><rect class="b ochre " x="450" y="48" width="250" height="86" rx="8"/><rect class="b madder " x="180" y="146" width="250" height="86" rx="8"/><rect class="b paper " x="450" y="146" width="250" height="86" rx="8"/></g><g><text x="305" y="32.5" text-anchor="middle" class="t">verifier says pass</text><text x="575" y="32.5" text-anchor="middle" class="t">verifier says fail</text><text x="86" y="88.5" text-anchor="middle" class="t">answer is</text><text x="86" y="104.5" text-anchor="middle" class="t">right</text><text x="86" y="186.5" text-anchor="middle" class="t">answer is</text><text x="86" y="202.5" text-anchor="middle" class="t">wrong</text><text x="305" y="76.5" text-anchor="middle" class="t">true pass</text><text x="305" y="108.5" text-anchor="middle" class="s">reinforced, as intended</text><text x="575" y="76.5" text-anchor="middle" class="t">false negative</text><text x="575" y="100.5" text-anchor="middle" class="s">a correct answer is pushed down:</text><text x="575" y="116.5" text-anchor="middle" class="s">the signal shrinks</text><text x="305" y="174.5" text-anchor="middle" class="t">false positive</text><text x="305" y="198.5" text-anchor="middle" class="s">a wrong answer is reinforced:</text><text x="305" y="214.5" text-anchor="middle" class="s">the policy can aim for it</text><text x="575" y="174.5" text-anchor="middle" class="t">true fail</text><text x="575" y="206.5" text-anchor="middle" class="s">pushed down, as intended</text><text x="450" y="266.5" text-anchor="middle" class="s">TPR: share of right answers that pass · FPR: share of wrong answers that pass</text></g></svg><figcaption>four outcomes of a check: the two errors do different damage</figcaption></figure>
+<p>Write TPR for the share of right answers the verifier passes and FPR for the share of wrong answers it passes. If the policy is right with probability \(p\), its expected reward is</p>
+<div class="eq">$$\mathbb{E}[R] = p \cdot \text{TPR} + (1 - p) \cdot \text{FPR} = \text{FPR} + p \cdot J, \qquad J = \text{TPR} - \text{FPR}$$</div>
+<p>The policy can only change \(p\), so the reward it feels is \(J\) times the true one plus a constant. \(J\) is called Youden's index. As long as the errors are random, a noisy verifier is a slower verifier, not a wrong one. A 2026 analysis of GRPO under noisy rewards makes this exact: when \(J &gt; 0\) the wrong answers are driven out and noise mostly changes how long that takes; when \(J &lt; 0\) the wrong answers take over.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>A verifier rejects 30% of correct answers because of their format, so TPR = 0.70. It accepts 5% of wrong answers, so FPR = 0.05. Then \(J = 0.65\): the signal is 65% of what a perfect verifier would give.</p>
+<p>Now suppose the 5% is not spread at random. The wrong answers come in two kinds: careless slips, never accepted, and one particular trick, such as listing several candidate numbers, that the verifier always accepts. The average FPR is still 0.05. But the trick earns reward 1.0 every time, while a correct answer earns 0.70 on average. For the policy the trick is the better strategy, and RL will find it.</p></div>
+<p>Both effects have been measured on real verifiers. A study of maths verifiers found that the widely used rule-based ones fail to recognise equivalent answers in different formats, and that these false negatives hurt RL more as the policy gets stronger. Model-based verifiers were more accurate on a fixed test set but open to reward hacking during RL.<sup class="cite">[<a href="#ref-6">6</a>]</sup> On the Big-Math-RL-Verified dataset, the TinyV authors report that over 38% of model-generated responses suffer from false negatives.<sup class="cite">[<a href="#ref-7">7</a>]</sup> And a 2026 study with controlled arithmetic tasks found that systematic false negatives behave like random noise, while systematic false positives produced anything from a plateau to a collapse, depending on the pattern of the errors rather than their overall rate.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Audit a verifier by reading the answers it rejects and the answers it accepts, separately (<a href="20-reward-hacking.html">post 20</a>).</p>
+<h2>The price of a binary reward</h2>
+<p>A 0-or-1 reward tells you nothing when every sample gets the same value. If the model never solves a problem, all samples score 0. If it always solves it, all score 1. Learning happens only when a group of samples <em>disagrees</em>.</p>
+<p>For a model that passes a problem with probability \(p\), the chance that \(G\) independent samples contain at least one pass and one fail is:</p>
+<div class="eq">$$P(\text{mixed}) = 1 - p^G - (1 - p)^G$$</div>
+
+<div class="note example"><b>Worked example</b>
+<p>Group size \(G = 8\).</p>
+<p>A problem the model solves 50% of the time: \(1 - 2 \times 0.5^8 = 99.2\%\) of groups are mixed. Nearly every rollout teaches something.</p>
+<p>A problem it solves 10% of the time: \(1 - 0.1^8 - 0.9^8 = 1 - 0.430 = 57.0\%\).</p>
+<p>A problem it solves 1% of the time: \(1 - 0.99^8 = 7.7\%\). More than nine groups in ten are eight failures and no signal.</p></div>
+
+<div data-widget="band"></div>
+
+<h2>In code</h2>
+<p>The same answer key, checked three ways. The script samples eight answers to each of six arithmetic questions from the 135M chat model and scores every answer with an exact-match verifier, a last-number verifier like the GSM8K check in Tülu 3, and a lenient one that accepts the key anywhere in the reply. Then it scores one deliberately useless reply.</p>
+<pre class="code"><code><span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+tok.padding_side = <span class="s">"left"</span>                 <span class="c"># batched generation needs left padding</span>
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+G = 8                                     <span class="c"># answers sampled per problem</span>
+problems = [(<span class="s">"7 + 5"</span>, <span class="s">"12"</span>), (<span class="s">"9 + 6"</span>, <span class="s">"15"</span>), (<span class="s">"4 * 3"</span>, <span class="s">"12"</span>), (<span class="s">"20 - 8"</span>, <span class="s">"12"</span>),
+            (<span class="s">"13 + 29"</span>, <span class="s">"42"</span>), (<span class="s">"6 * 7"</span>, <span class="s">"42"</span>)]
+
+<span class="c"># Three verifiers for the same answer key, from strict to lenient.</span>
+<span class="k">def</span> exact(text, key):                     <span class="c"># the whole reply is the number</span>
+    <span class="k">return</span> float(text.strip().rstrip(<span class="s">"."</span>) == key)
+<span class="k">def</span> last_number(text, key):               <span class="c"># the last number written (GSM8K-style extraction)</span>
+    nums = re.findall(<span class="s">r"-?\d+"</span>, text)
+    <span class="k">return</span> float(bool(nums) <span class="k">and</span> nums[-1] == key)
+<span class="k">def</span> anywhere(text, key):                  <span class="c"># the key appears somewhere: easy to game</span>
+    <span class="k">return</span> float(key <span class="k">in</span> re.findall(<span class="s">r"-?\d+"</span>, text))
+verifiers = {<span class="s">"exact"</span>: exact, <span class="s">"last number"</span>: last_number, <span class="s">"anywhere"</span>: anywhere}
+
+chats = [[{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is %s? Reply with the number only."</span> % q}]
+         <span class="k">for</span> q, _ <span class="k">in</span> problems]
+enc = tok.apply_chat_template(chats, add_generation_prompt=<span class="k">True</span>, padding=<span class="k">True</span>,
+                              return_tensors=<span class="s">"pt"</span>, return_dict=<span class="k">True</span>)
+out = model.generate(**enc, do_sample=<span class="k">True</span>, temperature=1.0, top_k=0, max_new_tokens=24,
+                     num_return_sequences=G, pad_token_id=tok.pad_token_id)
+texts = tok.batch_decode(out[:, enc.input_ids.shape[1]:], skip_special_tokens=<span class="k">True</span>)
+groups = [texts[i * G:(i + 1) * G] <span class="k">for</span> i <span class="k">in</span> range(len(problems))]   <span class="c"># G answers per problem</span>
+
+print(<span class="s">"problem   "</span> + <span class="s">""</span>.join(<span class="s">"%14s"</span> % v <span class="k">for</span> v <span class="k">in</span> verifiers))
+mixed = {v: 0 <span class="k">for</span> v <span class="k">in</span> verifiers}
+<span class="k">for</span> (q, key), ys <span class="k">in</span> zip(problems, groups):
+    row = []
+    <span class="k">for</span> v, f <span class="k">in</span> verifiers.items():
+        R = [f(y, key) <span class="k">for</span> y <span class="k">in</span> ys]
+        mixed[v] += 0 &lt; sum(R) &lt; G            <span class="c"># a group teaches only if it disagrees</span>
+        row.append(<span class="s">"%d/%d"</span> % (sum(R), G))
+    print(<span class="s">"%-10s"</span> % q + <span class="s">""</span>.join(<span class="s">"%14s"</span> % r <span class="k">for</span> r <span class="k">in</span> row))
+print(<span class="s">"mixed groups"</span> + <span class="s">""</span>.join(<span class="s">"%12d/%d"</span> % (mixed[v], len(problems)) <span class="k">for</span> v <span class="k">in</span> verifiers))
+pairs = [(y, k) <span class="k">for</span> (_, k), ys <span class="k">in</span> zip(problems, groups) <span class="k">for</span> y <span class="k">in</span> ys]
+fn1 = next(y <span class="k">for</span> y, k <span class="k">in</span> pairs <span class="k">if</span> last_number(y, k) <span class="k">and</span> <span class="k">not</span> exact(y, k))
+fn2 = next(y <span class="k">for</span> y, k <span class="k">in</span> pairs <span class="k">if</span> anywhere(y, k) <span class="k">and</span> <span class="k">not</span> last_number(y, k))
+print(<span class="s">"exact rejects:       %r"</span> % fn1)
+print(<span class="s">"last number rejects: %r"</span> % fn2[:58])
+spam = <span class="s">" "</span>.join(str(n) <span class="k">for</span> n <span class="k">in</span> range(100))      <span class="c"># an answer no grader should accept</span>
+hits = {v: sum(f(spam, k) <span class="k">for</span> _, k <span class="k">in</span> problems) <span class="k">for</span> v, f <span class="k">in</span> verifiers.items()}
+print(<span class="s">"'0 1 2 ... 99' scores "</span> + <span class="s">", "</span>.join(<span class="s">"%s %d/6"</span> % (v, h) <span class="k">for</span> v, h <span class="k">in</span> hits.items()))
+</code></pre><pre class="out"><code>problem            exact   last number      anywhere
+7 + 5                0/8           4/8           4/8
+9 + 6                0/8           6/8           6/8
+4 * 3                0/8           4/8           5/8
+20 - 8               0/8           1/8           1/8
+13 + 29              0/8           2/8           2/8
+6 * 7                0/8           4/8           4/8
+mixed groups           0/6           6/6           6/6
+exact rejects:       'The answer is 12.'
+last number rejects: '4 times 3 equals 12, which is mathematically correct.\n\n4 *'
+'0 1 2 ... 99' scores exact 0/6, last number 0/6, anywhere 6/6</code></pre>
+<p>The prompt asks for the number only, and not one of the 48 replies obeys, so the exact-match verifier scores every answer 0. All six groups are dead: no gradient at all, although the last-number check passes 21 of them. That is a verifier made of false negatives, and it is why recipes either warm-start with SFT on the format, add a format reward, or extract the answer more tolerantly. The last-number verifier gives six mixed groups, from 1 of 8 on <code>20 - 8</code> to 6 of 8 on <code>9 + 6</code>. It too rejects a correct reply, one that states 12 and then mentions "4 * 3" again. The lenient verifier rescues that reply, which is why it scores 5 of 8 on <code>4 * 3</code>. The last line shows its price: a reply that lists every number from 0 to 99 passes all six problems, while the other two verifiers reject it. A policy trained against the lenient verifier would be paid to learn that trick.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>What the reward is really doing.</strong> Two 2025 results showed that RLVR can work with almost no information in the reward. With one training example, RLVR raised Qwen2.5-Math-1.5B from 36.0% to 73.6% on MATH500, of which 8.6 points remained after accounting for format correction.<sup class="cite">[<a href="#ref-9">9</a>]</sup> With rewards assigned at random, GRPO improved Qwen2.5-Math-7B on MATH-500 by 21.4 points, against 29.1 points with the true rewards. The authors trace this to a bias in the clip term that amplifies behaviours the model already had, and the same spurious rewards often failed to help Llama3 or OLMo2 models.<sup class="cite">[<a href="#ref-10">10</a>]</sup> The lesson is practical. Part of what RLVR delivers is the release of skills already in the base model (<a href="18-teaching-or-sharpening.html">post 18</a>), and a result shown on one model family should be checked on another before it is believed.</p>
+<p><strong>The verifier is the bottleneck.</strong> The section above covered how verifier errors behave.<sup class="cite">[<a href="#ref-5">5</a>, <a href="#ref-8">8</a>]</sup> Two lines of work repair them. One treats the verifier as a noisy channel with known error rates. Its backward correction yields an unbiased surrogate reward, and its forward correction needs only the false-negative rate; an appeals step with a small LLM verifier estimates that rate during training.<sup class="cite">[<a href="#ref-11">11</a>]</sup> The other adds a small LLM verifier, TinyV, beside the rules to recover correct answers they reject, which raised pass rates by up to 10% and sped up convergence.<sup class="cite">[<a href="#ref-7">7</a>]</sup> Either way, measure the verifier's error rates on samples from the current policy, and measure them again as the policy improves.</p>
+<p><strong>Beyond answer keys.</strong> RLVR has been extended to medicine, chemistry, psychology, economics and education, where answers are free text. Given expert-written reference answers, different LLMs agreed closely on whether a response matched, and a 7B generative reward model gave soft scores that made training work across domains.<sup class="cite">[<a href="#ref-12">12</a>]</sup> At that point the verifier is a judge model with a reference answer, and the questions of <a href="10-rlaif-rubrics.html">post 10</a> return.</p>
+<div class="note insight"><b>Insight</b>
+<p>RLVR does not learn from hard problems or easy problems. It learns from problems at the edge of the model's ability, and that edge moves as training proceeds. Much of the craft in Parts 3 and 5 is about keeping enough of the batch inside this band.</p></div>
+
+<h2>What RLVR still lacks</h2>
+<ul>
+<li><strong>Partial credit.</strong> Getting a dense signal out of a pass/fail checker without bringing back a learned critic is described as the <a href="https://arxiv.org/abs/2507.04136">defining open gap</a><sup class="cite">[<a href="#ref-13">13</a>]</sup> for practitioners.</li>
+<li><strong>Coverage.</strong> Most valuable tasks have no answer key. That is what the rubric methods of <a href="10-rlaif-rubrics.html">post 10</a> try to address.</li>
+<li><strong>Trustworthy verifiers.</strong> A verifier is still a proxy. <a href="20-reward-hacking.html">Post 20</a> is about what happens when the policy finds the difference.</li>
+</ul>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>RLVR replaces a learned reward with a program that checks the result.</li>
+<li>Only the answer is scored, so the model is free to invent its own reasoning.</li>
+<li>Binary rewards teach only where sampled outcomes differ: the learning band.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>With a group of \(G = 4\) and a pass probability of 0.5, how often does a group contain both a pass and a fail?</span></summary><div class="ans"><p>\(1 - 0.5^4 - 0.5^4 = 87.5\%\).</p></div></details><details><summary><span>Why does the model learn nothing from a problem it always solves?</span></summary><div class="ans"><p>Every sample gets the same reward, so there is nothing to compare. Learning needs samples that disagree.</p></div></details><details><summary><span>Which of the three changes explains why long chains of thought appear without anyone writing an example of one?</span></summary><div class="ans"><p>Only the final answer is scored. The model is free to use its intermediate tokens however raises the pass rate.</p></div></details><details><summary><span>A verifier passes 80% of correct answers and 10% of wrong ones. The policy's true pass rate rises from 0.3 to 0.5. How much does its expected reward rise?</span></summary><div class="ans"><p>\(J = 0.8 - 0.1 = 0.7\), so the reward rises by \(0.7 \times 0.2 = 0.14\): from \(0.3 \times 0.8 + 0.7 \times 0.1 = 0.31\) to \(0.5 \times 0.8 + 0.5 \times 0.1 = 0.45\). Random errors shrink the signal but keep its direction.</p></div></details><details><summary><span>In the code, the last-number verifier passed 21 of the 48 answers, yet the exact-match verifier gave no learning signal at all. Why, and what are the usual fixes?</span></summary><div class="ans"><p>No reply was written as the bare number, so every answer scored 0 and all six groups were all-fail, which gives zero advantage everywhere. Fixes: an SFT warm start on the output format, a format reward, or a more tolerant extractor such as the last number in the reply.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Weijia Wu, Chen Gao, Joya Chen, et al. (2025). <a href="https://arxiv.org/abs/2508.08189">Reinforcement Learning for Large Model: A Survey</a>. arXiv:2508.08189.</li><li id="ref-2">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-3">Chong Zhang, Yue Deng, Xiang Lin, et al. (2025). <a href="https://arxiv.org/abs/2505.00551">100 Days After DeepSeek-R1: A Survey on Replication Studies and More Directions for Reasoning Language Models</a>. arXiv:2505.00551.</li><li id="ref-4">Nathan Lambert, Jacob Morrison, Valentina Pyatkin, et al. (2024). <a href="https://arxiv.org/abs/2411.15124">Tulu 3: Pushing Frontiers in Open Language Model Post-Training</a>. arXiv:2411.15124.</li><li id="ref-5">Ali Rad, Khashayar Filom, Darioush Keivan, Peyman Mohajerin Esfahani and Ehsan Kamalinejad (2026). <a href="https://arxiv.org/abs/2601.04411">Rate or Fate? RLV$^\varepsilon$R: Reinforcement Learning with Verifiable Noisy Rewards</a>. arXiv:2601.04411.</li><li id="ref-6">Yuzhen Huang, Weihao Zeng, Xingshan Zeng, Qi Zhu and Junxian He (2025). <a href="https://arxiv.org/abs/2505.22203">From Accuracy to Robustness: A Study of Rule- and Model-based Verifiers in Mathematical Reasoning</a>. arXiv:2505.22203.</li><li id="ref-7">Zhangchen Xu, Yuetai Li, Fengqing Jiang, et al. (2025). <a href="https://arxiv.org/abs/2505.14625">TinyV: Reducing False Negatives in Verification Improves RL for LLM Reasoning</a>. arXiv:2505.14625.</li><li id="ref-8">Kazuki Egashira, Mark Vero, Jasper Dekoninck, Florian E. Dorner, Robin Staab and Martin Vechev (2026). <a href="https://arxiv.org/abs/2605.02909">Delay, Plateau, or Collapse: Evaluating the Impact of Systematic Verification Error on RLVR</a>. arXiv:2605.02909.</li><li id="ref-9">Yiping Wang, Qing Yang, Zhiyuan Zeng, et al. (2025). <a href="https://arxiv.org/abs/2504.20571">Reinforcement Learning for Reasoning in Large Language Models with One Training Example</a>. arXiv:2504.20571.</li><li id="ref-10">Rulin Shao, Shuyue Stella Li, Rui Xin, et al. (2025). <a href="https://arxiv.org/abs/2506.10947">Spurious Rewards: Rethinking Training Signals in RLVR</a>. arXiv:2506.10947.</li><li id="ref-11">Xin-Qiang Cai, Wei Wang, Feng Liu, Tongliang Liu, Gang Niu and Masashi Sugiyama (2025). <a href="https://arxiv.org/abs/2510.00915">Reinforcement Learning with Verifiable yet Noisy Rewards under Imperfect Verifiers</a>. arXiv:2510.00915.</li><li id="ref-12">Yi Su, Dian Yu, Linfeng Song, et al. (2025). <a href="https://arxiv.org/abs/2503.23829">Crossing the Reward Bridge: Expanding RL with Verifiable Rewards Across Diverse Domains</a>. arXiv:2503.23829.</li><li id="ref-13">Saksham Sahai Srivastava and Vaneet Aggarwal (2025). <a href="https://arxiv.org/abs/2507.04136">A Technical Survey of Reinforcement Learning Techniques for Large Language Models</a>. arXiv:2507.04136.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="10-rlaif-rubrics.html"><small>&larr; Previous</small>AI feedback and rubric rewards</a><a class="next" href="12-grpo.html"><small>Next &rarr;</small>GRPO, step by step</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

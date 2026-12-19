@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generating text, one token at a time | Field notes on RL for LLMs</title>
+<meta name="description" content="Pick a token, append it, run the model again. The way you pick decides how varied the answers are.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 0 &middot; The short version</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<h4>Part 0 &middot; The short version</h4>
+<a href="00a-tokens.html"><span>P1</span>Tokens in, probabilities out</a>
+<a href="00b-generation.html" class="here" aria-current="page"><span>P2</span>Generating text, one token at a time</a>
+<a href="00c-training.html"><span>P3</span>How a language model is trained</a>
+<h4>Part A &middot; Text into vectors</h4>
+<a href="l01-tokenisation.html"><span>L01</span>Tokenisation: text into integers</a>
+<a href="l02-embeddings.html"><span>L02</span>Embeddings: from token ids to vectors and back</a>
+<h4>Part B &middot; Attention</h4>
+<a href="l03-attention.html"><span>L03</span>Self-attention from scratch</a>
+<a href="l04-heads.html"><span>L04</span>Attention heads: many queries, fewer keys</a>
+<a href="l05-positions.html"><span>L05</span>Position encodings</a>
+<a href="l06-rope.html"><span>L06</span>RoPE: rotary position embeddings</a>
+<h4>Part C &middot; The block and the stack</h4>
+<a href="l07-block.html"><span>L07</span>The transformer block: residuals, norms and the MLP</a>
+<a href="l08-architectures.html"><span>L08</span>Encoder, decoder, or both</a>
+<a href="l09-scale.html"><span>L09</span>Parameters, compute and scale</a>
+<h4>Part D &middot; Running and training</h4>
+<a href="l10-inference.html"><span>L10</span>Inference: the cache, and the cost of a token</a>
+<a href="l11-long-context.html"><span>L11</span>Long context</a>
+<a href="l12-pretraining.html"><span>L12</span>Pretraining: one loss, trillions of tokens</a>
+<a href="l13-finetuning.html"><span>L13</span>Fine-tuning: from base model to assistant</a>
+<h4 class="track">RL for LLMs</h4>
+<a class="other" href="../index.html#rl"><span>&rarr;</span>All 30 posts</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Before RL &middot; Part 0 &middot; Primer 2 of 3</div><h1>Generating text, one token at a time</h1><p class="lede">Pick a token, append it, run the model again. The way you pick decides how varied the answers are.</p><div class="meta"><span>8 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="00b-generation" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot crosses a stream on stepping stones, with dotted lines to several possible next stones"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="240" cy="232" rx="210" ry="24" transform="rotate(0 240 232)"/><ellipse class="wash w-sage" cx="110" cy="140" rx="80" ry="50" transform="rotate(0 110 140)"/><ellipse class="wash w-ochre" cx="410" cy="120" rx="55" ry="45" transform="rotate(0 410 120)"/></g><g filter="url(#pw-ink)"><ellipse class="ink" cx="60" cy="228" rx="24" ry="8"/><ellipse class="ink" cx="130" cy="222" rx="24" ry="8"/><ellipse class="ink" cx="200" cy="228" rx="24" ry="8"/><ellipse class="ink" cx="270" cy="218" rx="24" ry="8"/><ellipse class="ink" cx="340" cy="226" rx="24" ry="8"/><ellipse class="ink" cx="410" cy="218" rx="24" ry="8"/><g transform="translate(200 224) rotate(0) scale(0.9)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink thin" stroke-dasharray="5 6" d="M216 168 Q246 130 268 204"/><ellipse class="ink thin" stroke-dasharray="4 5" cx="262" cy="178" rx="17" ry="6"/><ellipse class="ink thin" stroke-dasharray="4 5" cx="280" cy="252" rx="17" ry="6"/><path class="ink thin" stroke-dasharray="2 6" d="M222 178 Q240 168 250 174"/><path class="ink thin" stroke-dasharray="2 6" d="M222 222 Q250 246 266 248"/><path class="ink" d="M440 212 L440 176 L460 183 L440 190"/><path class="ink thin" d="M24 250 q10 -5 20 0 t20 0"/><path class="ink thin" d="M340 254 q10 -5 20 0 t20 0"/></g></svg></div><figcaption>one stepping stone, then the next</figcaption></figure><h2>The loop</h2>
+<p>The model predicts one token. To get a sentence you run it in a loop:</p>
+<ol>
+<li>Run the model on the tokens so far to get a probability for every possible next token.</li>
+<li>Pick one token.</li>
+<li>Append it to the sequence.</li>
+<li>Repeat until the model picks the special end-of-sequence token, or a length limit is reached.</li>
+</ol>
+<p>This is called autoregressive generation. Every token the model writes becomes part of the input for the next one.</p>
+
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 206" role="img" aria-label="The generation loop. The tokens so far go through the model, which gives a probability for every token. One is picked and appended, and the loop runs again until an end token is picked."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="62" width="196" height="56" rx="8"/><rect class="b indigo " x="262" y="62" width="134" height="56" rx="8"/><rect class="b ochre " x="442" y="62" width="134" height="56" rx="8"/><rect class="b sage " x="622" y="62" width="84" height="56" rx="8"/><path class="a" d="M216 90 L262 90" marker-end="url(#dg-arrow)"/><path class="a" d="M396 90 L442 90" marker-end="url(#dg-arrow)"/><path class="a" d="M576 90 L622 90" marker-end="url(#dg-arrow)"/><path class="a" d="M664 118 L664 164 L118 164 L118 118" marker-end="url(#dg-arrow)"/></g><g><text x="118.0" y="86.5" text-anchor="middle">tokens so far</text><text x="118.0" y="105.5" text-anchor="middle" class="s">the prompt + what was written</text><text x="329.0" y="86.5" text-anchor="middle">the model</text><text x="329.0" y="105.5" text-anchor="middle" class="s">one forward pass</text><text x="509.0" y="86.5" text-anchor="middle">probabilities</text><text x="509.0" y="105.5" text-anchor="middle" class="s">for every token</text><text x="664.0" y="86.5" text-anchor="middle">pick one</text><text x="664.0" y="105.5" text-anchor="middle" class="s">sample</text><text x="390" y="188.5" text-anchor="middle" class="s">append the picked token and run again</text><text x="706" y="42.5" text-anchor="end" class="s">stop when the pick is</text><text x="706" y="56.5" text-anchor="end" class="s">the end-of-sequence token</text></g></svg><figcaption>autoregressive generation: every token written becomes input for the next</figcaption></figure>
+<p>Two details of the loop matter later. The model is run once per token, so an answer of 500 tokens is 500 forward passes. And the loop has no way back: once a token is appended it is part of the input for good. A poor early pick is not corrected. It is built on.</p>
+<div data-widget="generate"></div>
+
+<h2>Four ways to pick</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>How it picks</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Greedy</td><td>Always the most likely token</td><td>The same answer every time, often flat and repetitive</td></tr>
+<tr><td>Sampling</td><td>At random, in proportion to the probabilities</td><td>Varied, with an occasional poor token</td></tr>
+<tr><td>Temperature</td><td>Sharpens the probabilities (below 1) or flattens them (above 1) before sampling</td><td>A dial between safe and adventurous</td></tr>
+<tr><td>Top-p<sup class="cite">[<a href="#ref-1">1</a>]</sup></td><td>Samples only from the smallest set of tokens whose probabilities add up to \(p\)</td><td>Variety without the unlikely tail</td></tr>
+</tbody></table></div>
+<p>Temperature and top-p are usually combined. <a href="02-llm-as-policy.html">Post 02</a> has the formula for temperature and a demo of it.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>The next-token probabilities are \((0.50,\ 0.25,\ 0.15,\ 0.07,\ 0.03)\) and top-p is set to 0.9.</p>
+<p>Add them up from the largest: \(0.50\), \(0.75\), \(0.90\). Three tokens are enough to reach 0.9, so the last two are cut.</p>
+<p>The survivors are rescaled to sum to one: \(0.50/0.90 = 0.556\), \(0.25/0.90 = 0.278\), \(0.15/0.90 = 0.167\). The two unlikely tokens can no longer be picked at all.</p></div>
+
+
+<h2>What temperature does to the numbers</h2>
+<p>Temperature \(T\) divides every logit before the softmax:</p>
+<div class="eq">$$\pi_T(a \mid s) = \frac{\exp(z_a / T)}{\sum_b \exp(z_b / T)}$$</div>
+<p>Dividing by a number below 1 stretches the gaps between logits, so the leader pulls further ahead. Dividing by a number above 1 shrinks the gaps. As \(T\) goes to 0 the pick becomes greedy. As \(T\) grows the distribution approaches uniform.</p>
+<div class="note example"><b>Worked example</b>
+<p>Three tokens with logits \((2,\ 1,\ 0)\), as in <a href="00a-tokens.html">primer 1</a>.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Temperature</th><th>Logits after dividing</th><th>Probabilities</th></tr></thead>
+<tbody>
+<tr><td>0.5</td><td>\((4,\ 2,\ 0)\)</td><td>\(0.867,\ 0.117,\ 0.016\)</td></tr>
+<tr><td>1</td><td>\((2,\ 1,\ 0)\)</td><td>\(0.665,\ 0.245,\ 0.090\)</td></tr>
+<tr><td>2</td><td>\((1,\ 0.5,\ 0)\)</td><td>\(0.506,\ 0.307,\ 0.186\)</td></tr>
+</tbody></table></div>
+<p>Halving the temperature took the least likely token from 9% to under 2%. Doubling it took that token to almost 19%. The order of the tokens never changes. Only how often the unlikely ones are tried.</p></div>
+<p>Temperature 0 cannot be computed as written, since it divides by zero. Interfaces that accept it treat it as greedy picking. Even then, a served model can give slightly different outputs between runs, because requests are batched differently and floating-point sums on different hardware do not round the same way.</p>
+<p>Temperature rescales the whole distribution, including its long tail of thousands of tokens that are each very unlikely and together are not. That tail is where nonsense comes from. Top-p removes it by a rule on the cumulative probability, top-k by keeping a fixed number of candidates.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The order of operations is a convention worth checking in whatever library you use: commonly temperature is applied first and the cut second.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 250" role="img" aria-label="Five bars of probability 0.50, 0.25, 0.15, 0.07 and 0.03. With top-p 0.9 the first three are kept and the last two are cut."><g filter="url(#pw-ink)"><rect class="b sage" x="110" y="46.0" width="60" height="150.0" rx="3"/><rect class="b sage" x="210" y="121.0" width="60" height="75.0" rx="3"/><rect class="b sage" x="310" y="151.0" width="60" height="45.0" rx="3"/><rect class="b dash" x="410" y="175.0" width="60" height="21.000000000000004" rx="3"/><rect class="b dash" x="510" y="187.0" width="60" height="9.0" rx="3"/><path class="a" d="M60 196 L660 196"/><path class="a dash" d="M390 20 L390 226"/></g><g><text x="140" y="36.5" text-anchor="middle" class="m">0.50</text><text x="140" y="216.5" text-anchor="middle" class="s">token 1</text><text x="240" y="111.5" text-anchor="middle" class="m">0.25</text><text x="240" y="216.5" text-anchor="middle" class="s">token 2</text><text x="340" y="141.5" text-anchor="middle" class="m">0.15</text><text x="340" y="216.5" text-anchor="middle" class="s">token 3</text><text x="440" y="165.5" text-anchor="middle" class="m">0.07</text><text x="440" y="216.5" text-anchor="middle" class="s">token 4</text><text x="540" y="177.5" text-anchor="middle" class="m">0.03</text><text x="540" y="216.5" text-anchor="middle" class="s">token 5</text><text x="250" y="236.5" text-anchor="middle" class="s">kept: 0.50 + 0.25 + 0.15 reaches 0.90</text><text x="520" y="236.5" text-anchor="middle" class="s">cut: can no longer be picked</text><text x="398" y="34.5" text-anchor="start" class="s">top-p = 0.9 cuts here</text></g></svg><figcaption>top-p keeps the smallest set of tokens whose probabilities reach p, then rescales them</figcaption></figure>
+
+<h2>Why not always pick the most likely text?</h2>
+<p>It seems that the best answer should be the most probable one. In practice, searching for the highest-probability continuation gives text that is bland and loops on itself. The paper that introduced top-p showed this for open-ended writing: maximising probability leads to repetition, while human text is not the most probable text under a model and keeps moving between likelier and less likely words.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<p>So the choice depends on the task. For a sum, a lookup or a format that must parse, greedy or low temperature is right: there is one good answer and it is usually the most likely one. For writing, brainstorming and anything where several answers are acceptable, sampling does better. For RL the reason to sample is different again: an update needs attempts that differ, so that some can be better than others.</p>
+
+<h2>When the loop stops</h2>
+<p>Three things end a response. The model picks the end-of-sequence token, a special vocabulary entry it learned to produce where a reply should end. In a chat model this is the token that closes the assistant's turn (<a href="l01-tokenisation.html">post L01</a>). Or the response hits the limit on new tokens. Or the text matches a stop string set by the caller.</p>
+<p>The second case needs care in RL. An answer cut off by the limit has no ending, so a verifier usually scores it zero, whatever the quality of the reasoning before the cut. The model is then punished for length, not for being wrong (<a href="13-dead-groups-entropy.html">post 13</a>, <a href="15-thinking-budgets.html">post 15</a>).</p>
+
+<h2>Thinking first</h2>
+<p>A reasoning model runs the same loop. It has been trained to write a stretch of working first and the answer after, and the working is ordinary generated tokens that become input for what follows. DeepSeek-R1 showed this behaviour can be produced by RL that rewards correct answers, without worked examples to copy.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Nothing about the loop changed. The response became much longer, and with it the time and the cost.</p>
+
+<h2>Forcing the shape of the output</h2>
+<p>Because generation is a pick from a list of probabilities, a caller can edit the list before picking. Constrained decoding sets the probability of every token that would break a grammar or a JSON schema to zero, so the output is guaranteed to parse. The model is not retrained. It is steered one token at a time.</p>
+<p>The same trick removes behaviours by accident. If the allowed set leaves out the tokens that begin a tool call, the model cannot call a tool, however much it would have.</p>
+<h2>The probability of a whole answer</h2>
+<p>Each pick has a probability. The probability of the whole answer is the product of all of them, and its logarithm is the sum:</p>
+<div class="eq">$$\log \pi_\theta(y \mid x) \;=\; \sum_{t=1}^{|y|} \log \pi_\theta\big(y_t \mid x,\, y_{&lt;t}\big)$$</div>
+<p>Here \(x\) is the prompt, \(y\) is the answer and \(y_t\) is its \(t\)-th token. The demo above keeps this running total. It is the most used quantity in the rest of the series. Every training method here works by pushing this number up for some answers and down for others.</p>
+
+<h2>Same prompt, different answers</h2>
+<p>With sampling switched on, asking the same question eight times gives eight different answers. For someone who wants repeatable output that is a nuisance. For reinforcement learning it is the raw material: several attempts at one problem, some better than others, ready to be compared (<a href="12-grpo.html">post 12</a>).</p>
+
+
+<h2>In code</h2>
+<p>The loop, written out: one forward pass per token, a pick with temperature and top-p, and a running log-probability. The last line checks the hand-written greedy loop against the library's.</p>
+<pre class="code"><code><span class="c"># The generation loop by hand: run the model, pick a token, append it, repeat.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"Say hello to a new colleague in one short sentence."</span>}]
+prompt = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>,
+                                 return_dict=<span class="k">True</span>).input_ids
+
+<span class="k">def</span> pick(logits, temperature, top_p):
+    <span class="k">if</span> temperature == 0:                                   <span class="c"># greedy</span>
+        <span class="k">return</span> logits.argmax()
+    probs = (logits / temperature).softmax(-1)
+    p, order = probs.sort(descending=<span class="k">True</span>)
+    p[p.cumsum(-1) - p &gt;= top_p] = 0                       <span class="c"># keep the smallest set that reaches top_p</span>
+    <span class="k">return</span> order[torch.multinomial(p / p.sum(), 1)[0]]
+
+@torch.no_grad()
+<span class="k">def</span> generate(temperature=1.0, top_p=1.0, max_new_tokens=12):
+    ids, logp = prompt, 0.0
+    <span class="k">for</span> _ <span class="k">in</span> range(max_new_tokens):
+        logits = model(ids).logits[0, -1]                  <span class="c"># scores for the next token only</span>
+        nxt = pick(logits, temperature, top_p)
+        logp += float(logits.log_softmax(-1)[nxt])         <span class="c"># running log-probability of the answer</span>
+        ids = torch.cat([ids, nxt.view(1, 1)], dim=1)
+        <span class="k">if</span> nxt == tok.eos_token_id:
+            <span class="k">break</span>
+    <span class="k">return</span> <span class="s">f"</span>{logp:<span class="s">7.2f</span>}<span class="s">  </span><span class="s">"</span> + tok.decode(ids[0, prompt.shape[1]:], skip_special_tokens=<span class="k">True</span>)
+
+torch.manual_seed(0)
+print(<span class="s">"greedy           "</span>, generate(temperature=0))
+<span class="k">for</span> _ <span class="k">in</span> range(4):
+    print(<span class="s">"T=0.8, top_p=0.9 "</span>, generate(0.8, 0.9))
+ref = model.generate(prompt, do_sample=<span class="k">False</span>, max_new_tokens=12)[0, prompt.shape[1]:]
+print(<span class="s">"library, greedy            "</span> + tok.decode(ref, skip_special_tokens=<span class="k">True</span>))
+</code></pre><pre class="out"><code>greedy              -5.51  Hello, welcome to our team.
+T=0.8, top_p=0.9    -8.59  Hi [Company Name], welcome to [Company Name
+T=0.8, top_p=0.9   -14.62  "Good morning, welcome to my office! I'm glad
+T=0.8, top_p=0.9   -11.26  "Hi, welcome to our team! It's a pleasure
+T=0.8, top_p=0.9   -11.55  "Hi, thanks for having me! I'm Alex,
+library, greedy            Hello, welcome to our team.</code></pre>
+<p>The number in front of each answer is its log-probability under the model. Greedy has the highest, \(-5.51\), and gives the same sentence every time. The four sampled answers differ from it and from each other, and each is less likely than the greedy one. Those differences are what <a href="12-grpo.html">post 12</a> turns into a training signal. The library's greedy output matches the hand-written loop.</p>
+<p>The loop above recomputes everything for every token, which is wasteful: the earlier positions give the same result each time. Real implementations keep those results in a cache (<a href="l10-inference.html">post L10</a>).</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p>Sampling rules are still argued over. Min-p, which cuts tokens whose probability is below a fraction of the top token's, was reported to improve both quality and diversity at high temperature and was adopted by several open-source inference libraries.<sup class="cite">[<a href="#ref-4">4</a>]</sup> A 2025 re-examination of that paper's evidence concluded that min-p did not outperform the baselines in quality or diversity once the comparisons were redone.<sup class="cite">[<a href="#ref-5">5</a>]</sup> Newer proposals use the whole distribution to set the cut, for example by bounding its entropy.<sup class="cite">[<a href="#ref-6">6</a>]</sup> The practical reading: no truncation rule is clearly best, and a claimed gain from a sampler deserves the same scrutiny as a claimed gain from a model.</p>
+<p>Long reasoning has made sampling matter more. Over thousands of steps, small changes in which tokens are allowed compound into different lines of reasoning and different final answers, which has led to truncation rules that adapt during a rollout.<sup class="cite">[<a href="#ref-7">7</a>]</sup> More thinking is also not always better: one 2026 study found that the returns from extra reasoning tokens diminish, and that long reasoning is associated with abandoning answers that were already correct.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Another found that reasoning models given one token budget for several questions do not share it out sensibly.<sup class="cite">[<a href="#ref-9">9</a>]</sup> <a href="15-thinking-budgets.html">Post 15</a> takes this up from the training side.</p>
+<p>Constrained output has a cost that was measured in 2026: when a JSON schema and tool calling were enabled together, several open-weight models stopped calling tools, because the schema's token mask made the tool-call tokens unreachable.<sup class="cite">[<a href="#ref-10">10</a>]</sup></p>
+<p>The loop itself has a challenger. Diffusion language models start from a fully masked sequence and fill it in over several passes, many tokens at a time. LLaDA trained such a model from scratch and reported results comparable to autoregressive baselines of the same size.<sup class="cite">[<a href="#ref-11">11</a>]</sup> A 2026 guide to building them argues the case from speed, parallel hardware and the ability to revise earlier tokens.<sup class="cite">[<a href="#ref-12">12</a>]</sup> Everything in the RL section assumes the left-to-right loop, since that is what the methods in it were built on.</p>
+<div class="note insight"><b>Insight</b>
+<p>Generation is cheap per token and slow per answer. A 2,000-token answer takes 2,000 steps of the model, one after another, because each token depends on the one before. Training, as the next post shows, handles every position of a text in a single pass. That asymmetry decides what RL costs (<a href="26-engineering.html">post 26</a>).</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Text is generated one token at a time, each pick feeding the next step.</li>
+<li>Greedy picking is repeatable. Sampling gives variety, shaped by temperature and top-p.</li>
+<li>The log-probability of an answer is the sum of its tokens' log-probabilities.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>The next-token probabilities are \((0.6,\ 0.3,\ 0.1)\) and top-p is 0.8. Which tokens can be picked, and with what probabilities?</span></summary><div class="ans"><p>The first two. 0.6 alone is short of 0.8, and \(0.6 + 0.3 = 0.9\) reaches it. Rescaled, they are \(0.6/0.9 = 0.667\) and \(0.3/0.9 = 0.333\).</p></div></details><details><summary><span>You run the same prompt twice with greedy picking, then twice with sampling. What do you expect?</span></summary><div class="ans"><p>Greedy gives the same answer both times. Sampling usually gives two different answers. That variety is what RL later compares and learns from.</p></div></details><details><summary><span>A response has three tokens, picked with probabilities 0.5, 0.5 and 0.8. What is the probability of the whole response, and its log-probability?</span></summary><div class="ans"><p>\(0.5 \times 0.5 \times 0.8 = 0.2\). The log-probability is \(\ln 0.2 = -1.61\), the sum of \(-0.69\), \(-0.69\) and \(-0.22\).</p></div></details><details><summary><span>Logits are \((2,\ 1,\ 0)\). At temperature 0.5 the top token has probability 0.867. Without calculating, is it higher or lower at temperature 0.25, and what happens in the limit?</span></summary><div class="ans"><p>Higher. Lower temperature stretches the gaps between logits, so the leader takes more. At \(T = 0.25\) the logits become \((8,\ 4,\ 0)\) and the top token has about 98%. As \(T\) goes to 0 it reaches 1, which is greedy picking.</p></div></details><details><summary><span>A response limit of 512 tokens cuts an answer off mid-sentence, and the verifier scores it 0. What did the model get penalised for, and why is that a problem for training?</span></summary><div class="ans"><p>For being long, not for being wrong. The reward says nothing about whether the reasoning was sound, so the update pushes against whatever the response did, good steps included. The fix is to treat truncated responses separately or raise the limit.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Ari Holtzman, Jan Buys, Li Du, Maxwell Forbes and Yejin Choi (2019). <a href="https://arxiv.org/abs/1904.09751">The Curious Case of Neural Text Degeneration</a>. arXiv:1904.09751.</li><li id="ref-2">Angela Fan, Mike Lewis and Yann Dauphin (2018). <a href="https://arxiv.org/abs/1805.04833">Hierarchical Neural Story Generation</a>. arXiv:1805.04833.</li><li id="ref-3">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-4">Minh Nhat Nguyen, Andrew Baker, Clement Neo, Allen Roush, Andreas Kirsch and Ravid Shwartz-Ziv (2024). <a href="https://arxiv.org/abs/2407.01082">Turning Up the Heat: Min-p Sampling for Creative and Coherent LLM Outputs</a>. arXiv:2407.01082.</li><li id="ref-5">Rylan Schaeffer, Joshua Kazdan and Yegor Denisov-Blanch (2025). <a href="https://arxiv.org/abs/2506.13681">Min-p, Max Exaggeration: A Critical Analysis of Min-p Sampling in Language Models</a>. arXiv:2506.13681.</li><li id="ref-6">Erfan Baghaei Potraghloo, Seyedarmin Azizi, Souvik Kundu and Massoud Pedram (2025). <a href="https://arxiv.org/abs/2509.02510">Top-H Decoding: Adapting the Creativity and Coherence with Bounded Entropy in Text Generation</a>. arXiv:2509.02510.</li><li id="ref-7">Ousmane Amadou Dia (2026). <a href="https://arxiv.org/abs/2606.13982">Adaptive Nucleus Truncation for Long-Form Reasoning</a>. arXiv:2606.13982.</li><li id="ref-8">Shu Zhou, Rui Ling, Junan Chen, Xin Wang, Tao Fan and Hao Wang (2026). <a href="https://arxiv.org/abs/2604.10739">When More Thinking Hurts: Overthinking in LLM Test-Time Compute Scaling</a>. arXiv:2604.10739.</li><li id="ref-9">Chenrui Fan, Yize Cheng, Ming Li, Yongyuan Liang, Tianyi Zhou and Soheil Feizi (2026). <a href="https://arxiv.org/abs/2608.07968">Thinking Hard, Not Smart: Reasoning Models Fail to Ration Test-Time Compute Across Questions</a>. arXiv:2608.07968.</li><li id="ref-10">Fangzheng Li, Aimin Zhang and Chen Lv (2026). <a href="https://arxiv.org/abs/2606.25605">Constraint Tax in Open-Weight LLMs: An Empirical Study of Tool Calling Suppression Under Structured Output Constraints</a>. arXiv:2606.25605.</li><li id="ref-11">Shen Nie, Fengqi Zhu, Zebin You, et al. (2025). <a href="https://arxiv.org/abs/2502.09992">Large Language Diffusion Models</a>. arXiv:2502.09992.</li><li id="ref-12">Volodymyr Kuleshov, Marianne Arriola, Yair Schiff, Gilad Turok and Guanghan Wang (2026). <a href="https://arxiv.org/abs/2610.33391">How To Build A Modern Diffusion Language Model</a>. arXiv:2610.33391.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="00a-tokens.html"><small>&larr; Previous</small>Tokens in, probabilities out</a><a class="next" href="00c-training.html"><small>Next &rarr;</small>How a language model is trained</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

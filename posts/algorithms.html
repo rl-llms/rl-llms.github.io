@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algorithms side by side | Field notes on RL for LLMs</title>
+<meta name="description" content="Every method in the series in three tables: what it needs, what it computes, and when to reach for it.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Reference</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<h4>Part 0 &middot; The short version</h4>
+<a href="00a-tokens.html"><span>P1</span>Tokens in, probabilities out</a>
+<a href="00b-generation.html"><span>P2</span>Generating text, one token at a time</a>
+<a href="00c-training.html"><span>P3</span>How a language model is trained</a>
+<h4>Part A &middot; Text into vectors</h4>
+<a href="l01-tokenisation.html"><span>L01</span>Tokenisation: text into integers</a>
+<a href="l02-embeddings.html"><span>L02</span>Embeddings: from token ids to vectors and back</a>
+<h4>Part B &middot; Attention</h4>
+<a href="l03-attention.html"><span>L03</span>Self-attention from scratch</a>
+<a href="l04-heads.html"><span>L04</span>Attention heads: many queries, fewer keys</a>
+<a href="l05-positions.html"><span>L05</span>Position encodings</a>
+<a href="l06-rope.html"><span>L06</span>RoPE: rotary position embeddings</a>
+<h4>Part C &middot; The block and the stack</h4>
+<a href="l07-block.html"><span>L07</span>The transformer block: residuals, norms and the MLP</a>
+<a href="l08-architectures.html"><span>L08</span>Encoder, decoder, or both</a>
+<a href="l09-scale.html"><span>L09</span>Parameters, compute and scale</a>
+<h4>Part D &middot; Running and training</h4>
+<a href="l10-inference.html"><span>L10</span>Inference: the cache, and the cost of a token</a>
+<a href="l11-long-context.html"><span>L11</span>Long context</a>
+<a href="l12-pretraining.html"><span>L12</span>Pretraining: one loss, trillions of tokens</a>
+<a href="l13-finetuning.html"><span>L13</span>Fine-tuning: from base model to assistant</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<h4>Part 7 &middot; Inside one model</h4>
+<a href="i01-interp-map.html"><span>I01</span>A map of interpretability</a>
+<a href="i02-probing.html"><span>I02</span>Probes and the logit lens</a>
+<a href="i03-attribution.html"><span>I03</span>Attribution: which input mattered</a>
+<a href="i04-patching.html"><span>I04</span>Activation patching and circuits</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html" class="here" aria-current="page">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Reference</div><h1>Algorithms side by side</h1><p class="lede">Every method in the series in three tables: what it needs, what it computes, and when to reach for it.</p><h2>Learning from a fixed set of preferences</h2>
+<p>These methods train on a dataset collected in advance. None of them samples from the policy during training, so none of them explores.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>Data it needs</th><th>Reference model</th><th>Loss</th><th>Reach for it when</th><th>Post</th></tr></thead>
+<tbody>
+<tr><td>DPO<sup class="cite">[<a href="#ref-1">1</a>]</sup></td><td>Preference pairs</td><td>Yes, frozen</td><td>Log-sigmoid of the margin between the winner's and the loser's log-ratio</td><td>You have clean pairs</td><td><a href="08-dpo.html">08</a></td></tr>
+<tr><td>IPO<sup class="cite">[<a href="#ref-2">2</a>]</sup></td><td>Preference pairs</td><td>Yes</td><td>Squared loss pulling the margin to a fixed target</td><td>Preferences are near-unanimous and DPO overfits</td><td><a href="09-dpo-family.html">09</a></td></tr>
+<tr><td>KTO<sup class="cite">[<a href="#ref-3">3</a>]</sup></td><td>Single responses labelled good or bad</td><td>Yes</td><td>Each response scored against a reference point</td><td>Your data is unpaired</td><td><a href="09-dpo-family.html">09</a></td></tr>
+<tr><td>ORPO<sup class="cite">[<a href="#ref-4">4</a>]</sup></td><td>Pairs, starting from a base model</td><td>No</td><td>SFT loss plus a penalty on the odds of the rejected response</td><td>You want a single stage</td><td><a href="09-dpo-family.html">09</a></td></tr>
+<tr><td>SimPO<sup class="cite">[<a href="#ref-5">5</a>]</sup></td><td>Preference pairs</td><td>No</td><td>Log-sigmoid of the gap in per-token log-probability, less a margin</td><td>Memory is tight or lengths vary a lot</td><td><a href="09-dpo-family.html">09</a></td></tr>
+</tbody></table></div>
+
+<h2>Learning from sampled rollouts</h2>
+<p>These methods sample from the current policy, score the samples and update. They differ in the baseline, in how the loss is normalised, and in the trust region.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>Baseline and advantage</th><th>Loss normalised by</th><th>Ratio and clip</th><th>What it repairs</th><th>Post</th></tr></thead>
+<tbody>
+<tr><td>REINFORCE<sup class="cite">[<a href="#ref-6">6</a>]</sup></td><td>None: the raw reward</td><td>Number of samples</td><td>None</td><td>The starting point</td><td><a href="03-policy-gradient.html">03</a></td></tr>
+<tr><td>PPO<sup class="cite">[<a href="#ref-7">7</a>]</sup>, as in RLHF<sup class="cite">[<a href="#ref-8">8</a>]</sup></td><td>A learned critic \(V(s)\); advantage per step</td><td>Number of tokens</td><td>Per token, clipped to \(1 \pm \epsilon\)</td><td>Oversized steps; lets a batch be reused</td><td><a href="05-trust-regions.html">05</a>, <a href="07-rlhf.html">07</a></td></tr>
+<tr><td>GRPO<sup class="cite">[<a href="#ref-9">9</a>]</sup></td><td>Group mean; \((R_i - \text{mean})/\text{std}\)</td><td>Each response's own length, \(1/|y_i|\)</td><td>Per token, clipped to \(1 \pm \epsilon\)</td><td>Removes the critic</td><td><a href="12-grpo.html">12</a></td></tr>
+<tr><td>DAPO<sup class="cite">[<a href="#ref-10">10</a>]</sup></td><td>As GRPO, on groups resampled until they are mixed</td><td>All tokens in the batch</td><td>Per token, with a higher upper bound (0.2 below, 0.28 above)</td><td>Dead groups, entropy collapse, truncated responses</td><td><a href="13-dead-groups-entropy.html">13</a></td></tr>
+<tr><td>Dr. GRPO<sup class="cite">[<a href="#ref-11">11</a>]</sup></td><td>Group mean; \(R_i - \text{mean}\), no division</td><td>A constant, \(1/L_\text{max}\)</td><td>Per token, clipped</td><td>Length bias; over-weighting of lopsided groups</td><td><a href="14-length-bias.html">14</a></td></tr>
+<tr><td>GSPO<sup class="cite">[<a href="#ref-12">12</a>]</sup></td><td>As GRPO</td><td>Number of responses</td><td>One per response, the geometric mean of its token ratios, clipped once</td><td>Noisy token ratios on long outputs and mixture-of-experts models</td><td><a href="16-sequence-ratios.html">16</a></td></tr>
+<tr><td>RLOO<sup class="cite">[<a href="#ref-13">13</a>]</sup></td><td>Mean reward of the other samples</td><td>Number of samples</td><td>Not needed when strictly on-policy</td><td>Complexity; the group mean's dependence on the sample itself</td><td><a href="17-simpler-branch.html">17</a></td></tr>
+<tr><td>REINFORCE++<sup class="cite">[<a href="#ref-14">14</a>]</sup></td><td>Advantages standardised over the whole batch</td><td>Number of samples</td><td>Not needed when strictly on-policy</td><td>Over-weighting a lucky pass on a hard prompt</td><td><a href="17-simpler-branch.html">17</a></td></tr>
+</tbody></table></div>
+
+<h2>The three dials</h2>
+<p><a href="16-sequence-ratios.html">Post 16</a> suggests reading any new variant by asking at which grain it sets three things.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>Reward</th><th>Advantage</th><th>Trust region</th></tr></thead>
+<tbody>
+<tr><td>PPO with a critic</td><td>Response, or step</td><td>Step</td><td>Token</td></tr>
+<tr><td>GRPO, DAPO, Dr. GRPO</td><td>Response</td><td>Response</td><td>Token</td></tr>
+<tr><td>GSPO</td><td>Response</td><td>Response</td><td>Response</td></tr>
+<tr><td>RLOO, REINFORCE++</td><td>Response</td><td>Response</td><td>None</td></tr>
+</tbody></table></div>
+
+<h2>From symptom to variant</h2>
+<p>Start from the signal you have, and take the plainest method that fits it. The chooser in <a href="30-playbook.html">post 30</a> maps five kinds of feedback to a starting point. Add a variant only when the dashboard of <a href="28-dashboard.html">post 28</a> shows the problem it repairs.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>You see</th><th>Reach for</th></tr></thead>
+<tbody>
+<tr><td>Most groups unanimous</td><td>DAPO's dynamic sampling, and a mix of difficulties (<a href="24-curriculum.html">post 24</a>)</td></tr>
+<tr><td>Entropy sliding toward zero</td><td>A raised upper clip, as in DAPO</td></tr>
+<tr><td>Wrong answers growing longer</td><td>Dr. GRPO's constant length normaliser</td></tr>
+<tr><td>Unstable updates on long outputs or mixture-of-experts models</td><td>GSPO's sequence-level ratio</td></tr>
+<tr><td>One lucky pass dominating a batch</td><td>Mean-only or batch-wide normalisation: Dr. GRPO, REINFORCE++</td></tr>
+<tr><td>Too many moving parts</td><td>RLOO with one step per batch</td></tr>
+</tbody></table></div>
+<p>A controlled 2026 study found the choice of variant mattered less as models grew: plain GRPO was best at 7B parameters<sup class="cite">[<a href="#ref-15">15</a>]</sup>. Treat each variant as a remedy for a diagnosed problem (<a href="17-simpler-branch.html">post 17</a>).</p><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning and Chelsea Finn (2023). <a href="https://arxiv.org/abs/2305.18290">Direct Preference Optimization: Your Language Model is Secretly a Reward Model</a>. arXiv:2305.18290.</li><li id="ref-2">Mohammad Gheshlaghi Azar, Mark Rowland, Bilal Piot, et al. (2023). <a href="https://arxiv.org/abs/2310.12036">A General Theoretical Paradigm to Understand Learning from Human Preferences</a>. arXiv:2310.12036.</li><li id="ref-3">Kawin Ethayarajh, Winnie Xu, Niklas Muennighoff, Dan Jurafsky and Douwe Kiela (2024). <a href="https://arxiv.org/abs/2402.01306">KTO: Model Alignment as Prospect Theoretic Optimization</a>. arXiv:2402.01306.</li><li id="ref-4">Jiwoo Hong, Noah Lee and James Thorne (2024). <a href="https://arxiv.org/abs/2403.07691">ORPO: Monolithic Preference Optimization without Reference Model</a>. arXiv:2403.07691.</li><li id="ref-5">Yu Meng, Mengzhou Xia and Danqi Chen (2024). <a href="https://arxiv.org/abs/2405.14734">SimPO: Simple Preference Optimization with a Reference-Free Reward</a>. arXiv:2405.14734.</li><li id="ref-6">Ronald J. Williams (1992). <a href="https://doi.org/10.1007/BF00992696">Simple statistical gradient-following algorithms for connectionist reinforcement learning</a>. Machine Learning, 8(3&ndash;4), 229&ndash;256.</li><li id="ref-7">John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov (2017). <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>. arXiv:1707.06347.</li><li id="ref-8">Long Ouyang, Jeff Wu, Xu Jiang, et al. (2022). <a href="https://arxiv.org/abs/2203.02155">Training language models to follow instructions with human feedback</a>. arXiv:2203.02155.</li><li id="ref-9">Zhihong Shao, Peiyi Wang, Qihao Zhu, et al. (2024). <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. arXiv:2402.03300.</li><li id="ref-10">Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. (2025). <a href="https://arxiv.org/abs/2503.14476">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. arXiv:2503.14476.</li><li id="ref-11">Zichen Liu, Changyu Chen, Wenjun Li, et al. (2025). <a href="https://arxiv.org/abs/2503.20783">Understanding R1-Zero-Like Training: A Critical Perspective</a>. arXiv:2503.20783.</li><li id="ref-12">Chujie Zheng, Shixuan Liu, Mingze Li, et al. (2025). <a href="https://arxiv.org/abs/2507.18071">Group Sequence Policy Optimization</a>. arXiv:2507.18071.</li><li id="ref-13">Arash Ahmadian, Chris Cremer, Matthias Gallé, et al. (2024). <a href="https://arxiv.org/abs/2402.14740">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. arXiv:2402.14740.</li><li id="ref-14">Jian Hu, Jason Klein Liu, Haotian Xu and Wei Shen (2025). <a href="https://arxiv.org/abs/2501.03262">REINFORCE++: Stabilizing Critic-Free Policy Optimization with Global Advantage Normalization</a>. arXiv:2501.03262.</li><li id="ref-15">Xixi Wu, Qianguo Sun, Ruiyang Zhang, et al. (2026). <a href="https://aclanthology.org/2026.findings-emnlp.118.pdf">Demystifying Reinforcement Learning for Long-Horizon Tool-Using Agents: A Comprehensive Recipe</a>. Findings of the Association for Computational Linguistics: EMNLP 2026, pages 2429&ndash;2461.</li></ol></section><nav class="pn ref" aria-label="More"><a href="glossary.html"><small>Reference</small>Glossary and notation</a><a class="next" href="../index.html"><small>Back</small>All posts</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

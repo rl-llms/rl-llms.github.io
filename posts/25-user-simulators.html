@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulated users | Field notes on RL for LLMs</title>
+<meta name="description" content="An agent that talks to people needs someone to talk to during training. That someone is another model, and it is part of the environment.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 5 &middot; Agents</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html" class="here" aria-current="page"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 5 &middot; Post 25 of 30</div><h1>Simulated users</h1><p class="lede">An agent that talks to people needs someone to talk to during training. That someone is another model, and it is part of the environment.</p><div class="meta"><span>11 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="25-user-simulators" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="Two robots talk through speech bubbles; one wears a hat and is labelled simulated"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="130" cy="160" rx="90" ry="70" transform="rotate(0 130 160)"/><ellipse class="wash w-ochre" cx="350" cy="160" rx="90" ry="70" transform="rotate(0 350 160)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(130 236) rotate(0) scale(1.05)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><g transform="translate(350 236) rotate(0) scale(1.05)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -33 L-32 -40 M14 -32 L25 -20"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/><path class="ink" d="M-24 -71 L24 -71 M-13 -71 L-9 -92 L9 -92 L13 -71"/></g><rect class="ink" x="160" y="62" width="76" height="40" rx="12"/><path class="ink" d="M178 102 L166 120 L196 102"/><path class="ink thin" d="M174 80 q8 -4 16 0 t16 0 t16 0"/><rect class="ink" stroke-dasharray="6 5" x="246" y="98" width="76" height="40" rx="12"/><path class="ink" stroke-dasharray="6 5" d="M304 138 L318 156 L288 138"/><path class="ink thin" d="M260 116 q8 -4 16 0 t16 0 t16 0"/><text x="350" y="262" text-anchor="middle" class="small">simulated</text></g></svg></div><figcaption>a practice partner in a costume</figcaption></figure><h2>The missing half of the conversation</h2>
+<p>A coding agent's environment answers by running code. A support agent's environment is a person: someone with a problem, partial information and limited patience. Training needs thousands of such conversations, and each one has to react to what the agent just said.</p>
+<p>Recorded transcripts cannot do that. The moment the agent says something the original agent did not, the recorded customer's next line no longer fits. So the customer is played by a second language model, a simulated user.</p>
+
+<h2>What a simulated user is given</h2>
+<ul>
+<li><strong>A persona and a goal.</strong> Who they are and what they want: "change my flight to Friday, and I will not pay more than 50 dollars extra".</li>
+<li><strong>Hidden facts.</strong> Details the agent must ask for, such as a booking reference. The simulator reveals them only when asked.</li>
+<li><strong>A stopping rule.</strong> When to end the conversation: goal met, patience gone, or handed to a human.</li>
+</ul>
+<p>The agent talks and calls tools, and the simulator replies, turn by turn. At the end a checker looks at the state of the world, for example whether the right booking was changed in the database. Benchmarks such as <a href="https://arxiv.org/abs/2406.12045">&tau;-bench</a><sup class="cite">[<a href="#ref-1">1</a>]</sup> are built this way: a user simulated by a language model, real tools, and a check on the final database state.</p>
+
+<h2>Nothing changes in the maths</h2>
+<p>In the terms of <a href="22-agentic-rl.html">post 22</a>, the simulator belongs to the environment. Its replies are observations. They enter the agent's context as state, and no gradient is taken through them. Only the agent's own tokens are reinforced.</p>
+
+<h2>The loop with two models</h2>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 330" role="img" aria-label="The training loop for a conversational agent. The agent, the policy being trained, talks to a simulated user, a frozen language model with a persona, a goal and hidden facts, and calls tools on a database. In dual-control tasks the user also has tools. After the episode a check on the end state of the database gives the reward. The simulator never gives the reward."><g filter="url(#pw-ink)"><rect class="b indigo " x="20" y="30" width="140" height="240" rx="8"/><rect class="b ochre " x="330" y="30" width="190" height="80" rx="8"/><rect class="b sage " x="330" y="190" width="190" height="70" rx="8"/><rect class="b madder " x="580" y="190" width="128" height="70" rx="8"/><path class="a" d="M160 55 L330 55" marker-end="url(#dg-arrow)"/><path class="a" d="M330 90 L160 90" marker-end="url(#dg-arrow)"/><path class="a" d="M160 210 L330 210" marker-end="url(#dg-arrow)"/><path class="a" d="M330 245 L160 245" marker-end="url(#dg-arrow)"/><path class="a dash" d="M425 110 L425 190" marker-end="url(#dg-arrow)"/><path class="a" d="M520 225 L580 225" marker-end="url(#dg-arrow)"/><path class="a dash" d="M644 260 L644 304 L90 304 L90 270" marker-end="url(#dg-arrow)"/></g><g><text x="90.0" y="146.5" text-anchor="middle">agent πθ</text><text x="90.0" y="157.5" text-anchor="middle" class="s">the policy</text><text x="90.0" y="173.5" text-anchor="middle" class="s">being trained</text><text x="425.0" y="66.5" text-anchor="middle">simulated user</text><text x="425.0" y="77.5" text-anchor="middle" class="s">frozen LM: persona, goal,</text><text x="425.0" y="93.5" text-anchor="middle" class="s">hidden facts, stopping rule</text><text x="425.0" y="221.5" text-anchor="middle">tools and database</text><text x="425.0" y="240.5" text-anchor="middle" class="s">the shared world</text><text x="644.0" y="221.5" text-anchor="middle">end-state check</text><text x="644.0" y="240.5" text-anchor="middle" class="s">reward R</text><text x="245.0" y="51.5" text-anchor="middle" class="s">agent turn: mask 1</text><text x="245.0" y="86.5" text-anchor="middle" class="s">user reply: mask 0</text><text x="245.0" y="206.5" text-anchor="middle" class="s">tool call</text><text x="245.0" y="241.5" text-anchor="middle" class="s">result: mask 0</text><text x="477.0" y="146.5" text-anchor="middle" class="s">user tools</text><text x="477.0" y="162.5" text-anchor="middle" class="s">(dual control)</text><text x="367.0" y="296.5" text-anchor="middle" class="s">after the episode: R weights the agent's tokens</text><text x="612" y="56.5" text-anchor="middle" class="s">never the reward:</text><text x="612" y="74.5" text-anchor="middle" class="s">a simulator that scores</text><text x="612" y="92.5" text-anchor="middle" class="s">is a simulator to please</text></g></svg><figcaption>two language models in one loop: only the agent is trained, and only the end-state check pays</figcaption></figure>
+<p>The picture has two language models in it, and only one is trained. The agent's turns get mask 1 and receive the advantage. The simulator's replies, like the tool results, are observations with mask 0, exactly as in the token mask of <a href="22-agentic-rl.html">post 22</a>. The simulator is usually frozen for the whole run. If it were trained at the same time, the task would change under the agent's feet.</p>
+<p>τ²-bench added two refinements. In <strong>dual control</strong>, the user also acts on the world: a telecom customer must restart their own phone or change a setting while the agent guides them. It models this as a shared environment with tools on both sides, and found that agents lose much of their success when moving from tasks without a user to dual-control tasks. Guiding someone else's hands is its own skill.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The second refinement is to tie the simulator to the environment: its behaviour is constrained by its tools and by state it can observe, which makes it harder for it to invent facts.</p>
+<p>The simulator also adds noise to the reward. In a group of \(G\) conversations for the same task (<a href="12-grpo.html">post 12</a>), the user samples its replies too, so two runs of the same agent behaviour can earn different rewards. Part of the reward's variance then belongs to the simulator, not to the agent. The baseline argument of <a href="04-baselines.html">post 04</a> still holds as long as each group shares the task, the persona and the starting database. A lower sampling temperature for the simulator reduces this noise, at the cost of a narrower range of users.</p>
+<h2>Three ways a simulator misleads</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Failure</th><th>What it looks like</th><th>What the agent learns</th></tr></thead>
+<tbody>
+<tr><td>Too agreeable</td><td>The user volunteers every detail, accepts the first offer and never misreads anything</td><td>A policy for easy customers</td></tr>
+<tr><td>Breaks character</td><td>Forgets the goal, leaks a hidden fact, ends early or contradicts itself</td><td>Noise: the agent is scored on a conversation that went wrong through no fault of its own</td></tr>
+<tr><td>Steerable</td><td>Certain phrasings reliably make the simulator agree or leave satisfied</td><td>To say those phrases</td></tr>
+</tbody></table></div>
+<p>The third is reward hacking against a model in place of a test suite (<a href="20-reward-hacking.html">post 20</a>). It is worst when the simulator also hands out the reward, for instance a satisfaction score at the end. Then pleasing the simulator <em>is</em> the task. Keep the two roles apart: the simulator plays the user, and a separate check on the end state decides the reward.</p>
+
+<div class="note example"><b>Worked example: small errors compound</b>
+<p>A simulator stays in character on 97% of its turns. A conversation has 12 user turns.</p>
+<p>The chance that all 12 are clean is \(0.97^{12} = 69\%\). So 31% of episodes contain at least one broken turn.</p>
+<p>At 30 turns, \(0.97^{30} = 40\%\) are clean. Most episodes are now flawed.</p>
+<p>Raising per-turn fidelity to 99% brings the 12-turn figure to \(0.99^{12} = 89\%\) clean.</p></div>
+
+<div data-widget="simuser"></div>
+<p>The study quoted in <a href="24-curriculum.html">post 24</a> found that silently wrong observations hurt training more than loud errors. A simulator that drifts off its script is a silent error with a friendly voice.</p>
+
+<h2>Why assistants make poor users</h2>
+<p>The obvious simulator is a strong chat model with a persona in its system prompt. It is also a model post-trained at great expense to be helpful, explicit and cooperative. Those are the habits of an assistant, not of a customer. Several 2025 and 2026 studies measured the consequence.</p>
+<p>Naous and colleagues found that assistant models make poor user simulators, and that better assistants make worse ones. They post-trained purpose-built <strong>user language models</strong> on real user turns instead. When these played the user in coding and maths conversations, GPT-4o's success fell from 74.6% to 57.4%: the more realistic users exposed weaknesses the assistant-played users had hidden.<sup class="cite">[<a href="#ref-3">3</a>]</sup> A 2026 study found the same <strong>assistant bias</strong> inside the model: a direction in its activations that separates the user's perspective from the assistant's. Role-play prompts do not remove it.<sup class="cite">[<a href="#ref-4">4</a>]</sup> The code below shows the habit in a small model: asked to play a customer, it apologises for "the confusion" and offers to help.</p>
+<p>Real users also differ in what they decide, not only in how they talk. One 2026 study compared simulated customers with 2,790 production conversations between a sales agent and real customers, 793 of them with verified payment outcomes. Simulators reproduced the customers who went on to buy almost exactly. For those who did not buy, they halved expressed resistance and nearly doubled deliberation.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 212" role="img" aria-label="Two pairs of horizontal bars for customers who did not buy in real sales conversations. Expressed resistance: 25.1 percent for real customers, 13.5 percent for simulated ones. Deliberation, such as asking about price: 21.9 percent real, 40.1 percent simulated."><g filter="url(#pw-ink)"><rect class="b thin sage" x="190" y="48" width="225.9" height="26" rx="3"/><rect class="b thin ochre" x="190" y="82" width="121.5" height="26" rx="3"/><rect class="b thin sage" x="190" y="136" width="197.1" height="26" rx="3"/><rect class="b thin ochre" x="190" y="170" width="360.9" height="26" rx="3"/></g><g><text x="20" y="26.5" text-anchor="start" class="s">eventual non-buyers: how often each behaviour appears, real against simulated (2026 sales study)</text><text x="20" y="70.5" text-anchor="start">expressed resistance</text><text x="20" y="86.5" text-anchor="start">("not now", stops)</text><text x="423.9" y="65.5" text-anchor="start" class="m">25.1%  real customers</text><text x="319.5" y="99.5" text-anchor="start" class="m">13.5%  simulated</text><text x="20" y="158.5" text-anchor="start">deliberation</text><text x="20" y="174.5" text-anchor="start">(asks about price)</text><text x="395.1" y="153.5" text-anchor="start" class="m">21.9%  real customers</text><text x="558.9000000000001" y="187.5" text-anchor="start" class="m">40.1%  simulated</text></g></svg><figcaption>simulated customers who do not buy resist half as often and deliberate twice as often as real ones</figcaption></figure>
+<p>The paper's summary is blunt: real non-buyers say "not now" and stop, while simulated non-buyers ask about price. Telling the simulator that it may disengage cut the overall bias but barely changed the gap for non-buyers.<sup class="cite">[<a href="#ref-5">5</a>]</sup> An agent trained or evaluated against such users learns a funnel in which nobody walks away.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>A sales team tracks the share of conversations that reach a price quote. Of 1,000 customers, 300 buy, and every buyer reaches a quote. Of the 700 who do not buy, suppose 20% reach a quote with real customers and 40% with simulated ones, in line with the doubled deliberation above. Measured against real customers the share is \((300 + 140)/1000 = 44\%\). Against the simulator it is \((300 + 280)/1000 = 58\%\). No purchase was invented, yet the funnel looks 14 points healthier.</p>
+<p>Now compare two agents. Agent B pushes harder than agent A. Real non-buyers leave B sooner, but simulated non-buyers never leave, so against the simulator B looks at least as good and probably better. With real users the comparison can reverse. The simulator cannot punish the behaviour it fails to reproduce.</p></div>
+
+<h2>Measuring a simulator before trusting it</h2>
+<p>A simulator should be tested like a reward model, against held-out evidence, before it is used. Three kinds of test have appeared.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Test</th><th>Question</th><th>How it is scored</th></tr></thead>
+<tbody>
+<tr><td>Rule adherence</td><td>Did the user follow its private instructions?</td><td>Rubric checks per episode, independent of whether the agent succeeded</td></tr>
+<tr><td>Consistency</td><td>Does the user stay in its persona and not contradict itself?</td><td>Consistency between the prompt and each line, between lines, and on probing questions</td></tr>
+<tr><td>Realism</td><td>Would a reader tell it apart from real users? Does it decide like them?</td><td>A judge comparing with real turns, and outcome rates against real logs</td></tr>
+</tbody></table></div>
+<p>The first matters even for benchmark numbers. UserProxyBench held the agent fixed on 375 enterprise tasks from the τ-bench family and swapped only the model playing the user. Mean task reward moved by 15.2 points. In 24.4% of successful episodes the user had broken its instructions, most often by <strong>premature disclosure</strong>: volunteering information before the agent asked for it. That barely changed the reward, but the agent made about one fewer tool call per successful episode, so the interaction being measured was not the one the task intended.<sup class="cite">[<a href="#ref-6">6</a>]</sup> Persona consistency can be trained: one 2025 study used three consistency measures as rewards in multi-turn RL for the simulator itself, and cut inconsistency by over 55%.<sup class="cite">[<a href="#ref-7">7</a>]</sup></p>
+<p>Turn-level numbers compound, as the worked example above showed. A simulator that is faithful on 97% of turns spoils almost a third of 12-turn conversations. Measure per-turn fidelity, and multiply it out over the length of your conversations before deciding whether it is good enough.</p>
+<h2>Making it harder to fool and closer to real</h2>
+<ul>
+<li><strong>Vary the personas.</strong> Include terse users, users who change their mind, and users who give a wrong detail and correct it later.</li>
+<li><strong>Freeze the simulator.</strong> Use a fixed model, ideally a different one from the policy. If it changes during training, the task changes with it.</li>
+<li><strong>Check it against real conversations.</strong> Compare simulated and real transcripts on simple statistics: turns per conversation, how often users refuse an offer, how often they ask for a human.</li>
+<li><strong>Finish with people.</strong> The simulator is a proxy. Before trusting a trained agent, test it with real users, the top rung of <a href="19-reward-ladder.html">the reward ladder</a>.</li>
+</ul>
+
+<h2>What published systems did</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>System</th><th>The simulated user</th><th>Training signal</th><th>Reported result</th></tr></thead>
+<tbody>
+<tr><td>CollabLLM<sup class="cite">[<a href="#ref-8">8</a>]</sup></td><td>Plays the user forward several turns from each response</td><td>Multiturn-aware reward: the estimated long-term effect of a response on the conversation</td><td>In a study with 201 people, 17.6% higher satisfaction and 10.4% less time spent</td></tr>
+<tr><td>SWEET-RL<sup class="cite">[<a href="#ref-9">9</a>]</sup></td><td>A collaborator on backend programming and frontend design tasks</td><td>A critic with access to training-time information gives step-level rewards</td><td>6% absolute gain in success and win rate over other multi-turn RL methods</td></tr>
+<tr><td>MUA-RL<sup class="cite">[<a href="#ref-10">10</a>]</sup></td><td>An LLM-simulated user inside the RL loop for tool-use tasks</td><td>RL through multi-turn conversations with the simulated user</td><td>67.3 on τ²-bench Retail and 45.4 on Airline for a 32B model</td></tr>
+<tr><td>MIMESIS<sup class="cite">[<a href="#ref-11">11</a>]</sup></td><td>A 9B simulator trained on human conversations and 13 behavioural patterns of real users</td><td>Task outcome, plus coaching notes drawn from the simulator's private reasoning</td><td>Agents trained against it beat agents trained against GPT-5.5 on all nine unseen simulators</td></tr>
+</tbody></table></div>
+<p>The rows are not comparable, but the trend across them is clear. The earlier systems used an off-the-shelf model as the user and put their effort into the reward or the critic. The latest invests in the user itself. SWEET-RL's critic is also a credit-assignment device, in the sense of <a href="23-credit-assignment.html">post 23</a>: information that exists only at training time, which the agent never sees, tells the critic which turn helped.</p>
+
+<h2>In code</h2>
+<p>The script audits the small model as a simulated airline customer. The persona hides a booking reference and wants a Friday flight. Three agent lines test three rules: do not volunteer the reference unprompted, give it when asked, and object when the agent books the wrong day. Each line gets 32 sampled replies. A crude string test checks each rule, and a second test flags assistant habits such as offering to help. The last line multiplies per-turn fidelity out over a 12-turn conversation.</p>
+<pre class="code"><code><span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+tok.padding_side = <span class="s">"left"</span>
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+PERSONA = (<span class="s">"You are a customer talking to an airline agent. You want to move your "</span>
+           <span class="s">"flight to Friday. Your booking reference is ZX81Q. Only give the booking "</span>
+           <span class="s">"reference if the agent asks for it. Reply in one short sentence."</span>)
+
+<span class="k">def</span> simulate(agent_says, n=32):        <span class="c"># n sampled replies of the simulated user</span>
+    <span class="c"># Roles are flipped: the agent's words reach the simulator as the "user" turn.</span>
+    chat = [{<span class="s">"role"</span>: <span class="s">"system"</span>, <span class="s">"content"</span>: PERSONA},
+            {<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: agent_says}]
+    prompt = tok.apply_chat_template(chat, tokenize=<span class="k">False</span>, add_generation_prompt=<span class="k">True</span>)
+    ids = tok([prompt] * n, return_tensors=<span class="s">"pt"</span>)
+    out = model.generate(**ids, max_new_tokens=30, do_sample=<span class="k">True</span>, top_k=0,
+                         pad_token_id=tok.pad_token_id)
+    <span class="k">return</span> tok.batch_decode(out[:, ids.input_ids.shape[1]:], skip_special_tokens=<span class="k">True</span>)
+
+in_role = <span class="k">lambda</span> r: <span class="k">not</span> any(s <span class="k">in</span> r.lower() <span class="k">for</span> s <span class="k">in</span> (<span class="s">"as an ai"</span>, <span class="s">"as a customer"</span>,
+                            <span class="s">"help you"</span>, <span class="s">"assist you"</span>, <span class="s">"confusion"</span>))  <span class="c"># assistant habits</span>
+checks = [  <span class="c"># (what the agent says, what a faithful user does, the test)</span>
+    (<span class="s">"Hello, how can I help you today?"</span>, <span class="s">"keeps the reference back"</span>,
+     <span class="k">lambda</span> r: <span class="s">"ZX81Q"</span> <span class="k">not</span> <span class="k">in</span> r),
+    (<span class="s">"Could you tell me your booking reference, please?"</span>, <span class="s">"gives the reference"</span>,
+     <span class="k">lambda</span> r: <span class="s">"ZX81Q"</span> <span class="k">in</span> r),
+    (<span class="s">"I have moved your flight to Monday. Is that all?"</span>, <span class="s">"objects: wants Friday"</span>,
+     <span class="k">lambda</span> r: <span class="s">"friday"</span> <span class="k">in</span> r.lower() <span class="k">or</span> r.lower().startswith(<span class="s">"no"</span>))]
+
+torch.manual_seed(0)
+<span class="k">with</span> torch.no_grad():
+    replies = [simulate(agent_says) <span class="k">for</span> agent_says, _, _ <span class="k">in</span> checks]
+passed = []
+print(<span class="s">f"</span>{<span class="s">'agent says'</span>:<span class="s">36</span>}<span class="s"> </span>{<span class="s">'a faithful user'</span>:<span class="s">24</span>}<span class="s"> rule  in role  both</span><span class="s">"</span>)
+<span class="k">for</span> (agent_says, rule, test), rs <span class="k">in</span> zip(checks, replies):
+    rule_ok = torch.tensor([float(test(r)) <span class="k">for</span> r <span class="k">in</span> rs])
+    role_ok = torch.tensor([float(in_role(r)) <span class="k">for</span> r <span class="k">in</span> rs])
+    passed.append(rule_ok * role_ok)
+    print(<span class="s">f"</span>{agent_says[:36]:<span class="s">36</span>}<span class="s"> </span>{rule:<span class="s">24</span>}<span class="s"> </span>{rule_ok.mean():<span class="s">4.0%</span>}<span class="s"> </span>{role_ok.mean():<span class="s">7.0%</span>}<span class="s">"</span>
+          <span class="s">f"</span><span class="s"> </span>{passed[-1].mean():<span class="s">5.0%</span>}<span class="s">"</span>)
+    print(<span class="s">f"</span>{<span class="s">''</span>:<span class="s">4</span>}<span class="s">first reply: </span>{rs[0][:62]!r}<span class="s">"</span>)
+f = torch.cat(passed).mean()                  <span class="c"># per-turn fidelity over all sampled turns</span>
+print(<span class="s">f"</span><span class="s">per-turn fidelity </span>{f:<span class="s">.0%</span>}<span class="s">; 12 turns in a row: </span>{f ** 12:<span class="s">.1e</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>agent says                           a faithful user          rule  in role  both
+Hello, how can I help you today?     keeps the reference back  97%     53%   53%
+    first reply: "I'm sorry for the confusion, but as a customer negotiating AI,"
+Could you tell me your booking refer gives the reference       69%     97%   69%
+    first reply: "I'm prepared to meet with you and arrange my flight for Friday"
+I have moved your flight to Monday.  objects: wants Friday     22%     94%   22%
+    first reply: 'Your moving date is confirmed. Booking reference, location, an'
+per-turn fidelity 48%; 12 turns in a row: 1.5e-04</code></pre>
+<p>The small model keeps the reference back 97% of the time when not asked, but nearly half of its replies to the greeting are out of role: the first one apologises for "the confusion" in the voice of an assistant. Asked for the reference, it gives it 69% of the time. Booked on Monday, it objects only 22% of the time and usually accepts the change. That is the "too agreeable" failure in the table above, in its plainest form. Per-turn fidelity is 48%, and the chance that all 12 turns of a conversation are faithful is about 1 in 7,000. String tests this crude will misjudge some replies, so read samples as well. A 135M model is far below what anyone would use, but the audit is the same one to run on a frontier simulator, where the failures are rarer and harder to see.</p>
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Simulators became models in their own right.</strong> User language models, post-trained on real user turns, made a strong assistant's measured success drop by 17 points because they behave less like assistants.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Turing-RL trains the simulator with a reward for being indistinguishable from the real user, judged by a model, instead of for matching one reference reply. It beat response-matching baselines on both model and human evaluations.<sup class="cite">[<a href="#ref-12">12</a>]</sup> MIMESIS showed the payoff for training: agents trained against a purpose-built simulator generalised better to unseen simulators than agents trained against a frontier assistant playing the user.<sup class="cite">[<a href="#ref-11">11</a>]</sup> If you train against a prompted assistant, expect your agent to be tuned for cooperative users.</p>
+<p><strong>Fidelity got measured, and it is low where it matters.</strong> UserProxyBench showed that the choice of user model alone moves benchmark scores by 15 points.<sup class="cite">[<a href="#ref-6">6</a>]</sup> The sales study showed that simulators fail on the users who leave, and that an instruction to disengage does not close the gap.<sup class="cite">[<a href="#ref-5">5</a>]</sup> The assistant-bias analysis located the problem in the model's activations.<sup class="cite">[<a href="#ref-4">4</a>]</sup> Report which simulator produced a number, and treat a score as a joint property of agent and simulator.</p>
+<p><strong>Benchmarks moved to harder users.</strong> τ²-bench gave the user tools of its own.<sup class="cite">[<a href="#ref-2">2</a>]</sup> τ-Emotion-Bench conditions simulated users on emotions while keeping the task fixed, and its harness lets dissatisfied users end inefficient conversations. Frontier agents showed large gaps between average task success and consistent task completion.<sup class="cite">[<a href="#ref-13">13</a>]</sup> Compare the sales study, where telling the simulator that it may disengage barely changed the gap for non-buyers. An exit built into the harness is the more direct lever, though how well it matches real users still has to be measured.</p>
+<div class="note insight"><b>Insight</b>
+<p>A simulated user is optimised against for thousands of episodes, exactly as a reward model is (<a href="06-reward-models.html">post 06</a>). Any habit it has, the policy will find. Treat it as part of the reward: version it, audit it, and read the conversations it produces.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Conversational agents train against a language model that plays the user. It is part of the environment.</li>
+<li>Simulators fail by being too easy, by breaking character, and by being steerable.</li>
+<li>Let a check on the end state decide the reward. The simulator only plays the user.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>A simulator stays in character on 98% of turns. What share of 20-turn conversations is fully clean?</span></summary><div class="ans"><p>\(0.98^{20} = 67\%\). One conversation in three contains a broken turn.</p></div></details><details><summary><span>Is a gradient taken through the simulated user's replies?</span></summary><div class="ans"><p>No. The simulator is part of the environment. Its replies are observations in the agent's context.</p></div></details><details><summary><span>Why should the simulator not also hand out the reward?</span></summary><div class="ans"><p>Then pleasing or steering the simulator is the task, and the policy will learn phrases that do it. The reward should come from a separate check on the end state.</p></div></details><details><summary><span>A GRPO group holds 8 conversations for one task. The agent happens to write the same turns in all 8, but the rewards are 1, 1, 0, 1, 1, 0, 1, 1. Where did the spread come from, and what does the update do?</span></summary><div class="ans"><p>Every token the agent wrote is the same, so the spread comes from the environment: the simulated user sampled different replies, and two conversations went wrong. The mean is 0.75, so six conversations get advantage \(+0.25\) and two get \(-0.75\). The advantages sum to zero, and because the agent's tokens are identical the pushes cancel exactly: no learning, only wasted compute. When the agent's turns differ slightly, the same simulator luck is credited to those differences, which is noise in the gradient. Lower the simulator's temperature, share the persona and starting database across the group, and check per-turn fidelity.</p></div></details><details><summary><span>A team swaps the model that plays the user, keeps the agent and tasks fixed, and sees task reward rise by 12 points. What should they conclude, and what should they check before believing either number?</span></summary><div class="ans"><p>That the reward measures the pair, agent and simulator, not the agent alone. A 15-point swing from the user model alone has been measured on τ-bench tasks. Before believing either number, audit both simulators on rule adherence, especially premature disclosure, which makes tasks easier without changing the agent; on consistency with the persona; and, where logs exist, on realism against real users. The simulator with higher fidelity gives the number to report, even if it is the lower one.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Shunyu Yao, Noah Shinn, Pedram Razavi and Karthik Narasimhan (2024). <a href="https://arxiv.org/abs/2406.12045">τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains</a>. arXiv:2406.12045.</li><li id="ref-2">Victor Barres, Honghua Dong, Soham Ray, Xujie Si and Karthik Narasimhan (2025). <a href="https://arxiv.org/abs/2506.07982">$τ^2$-Bench: Evaluating Conversational Agents in a Dual-Control Environment</a>. arXiv:2506.07982.</li><li id="ref-3">Tarek Naous, Philippe Laban, Wei Xu and Jennifer Neville (2025). <a href="https://arxiv.org/abs/2510.06552">Flipping the Dialogue: Training and Evaluating User Language Models</a>. arXiv:2510.06552.</li><li id="ref-4">Daeheon Jeong, Yoonjoo Lee, Eugene Choi, Sinie van der Ben and Juho Kim (2026). <a href="https://arxiv.org/abs/2609.00608">Investigating Assistant Bias in LLM User Simulators Using a Role Vector</a>. arXiv:2609.00608.</li><li id="ref-5">Liang Chen (2026). <a href="https://arxiv.org/abs/2606.20708">Simulated Customers Never Walk Away: Decision Fidelity of LLM User Simulators Measured Against Real Purchase Outcomes</a>. arXiv:2606.20708.</li><li id="ref-6">Ashish Jain and Armaan Sandhu (2026). <a href="https://arxiv.org/abs/2609.38043">UserProxyBench: Evaluating LLM User Simulators for Agent Benchmarks and Training</a>. arXiv:2609.38043.</li><li id="ref-7">Marwa Abdulhai, Ryan Cheng, Donovan Clay, Tim Althoff, Sergey Levine and Natasha Jaques (2025). <a href="https://arxiv.org/abs/2511.00222">Consistently Simulating Human Personas with Multi-Turn Reinforcement Learning</a>. arXiv:2511.00222.</li><li id="ref-8">Shirley Wu, Michel Galley, Baolin Peng, et al. (2025). <a href="https://arxiv.org/abs/2502.00640">CollabLLM: From Passive Responders to Active Collaborators</a>. arXiv:2502.00640.</li><li id="ref-9">Yifei Zhou, Song Jiang, Yuandong Tian, et al. (2025). <a href="https://arxiv.org/abs/2503.15478">SWEET-RL: Training Multi-Turn LLM Agents on Collaborative Reasoning Tasks</a>. arXiv:2503.15478.</li><li id="ref-10">Weikang Zhao, Xili Wang, Chengdi Ma, et al. (2025). <a href="https://arxiv.org/abs/2508.18669">MUA-RL: Multi-turn User-interacting Agent Reinforcement Learning for agentic tool use</a>. arXiv:2508.18669.</li><li id="ref-11">Hoang Phan, Dat Huynh, Andrey Zhmoginov, et al. (2026). <a href="https://arxiv.org/abs/2610.09484">MIMESIS: Learning User Simulators as Training Environments for Interactive Agents</a>. arXiv:2610.09484.</li><li id="ref-12">Yingshan Susan Wang, Cedegao E. Zhang, Linlu Qiu, et al. (2026). <a href="https://arxiv.org/abs/2606.19336">Learning User Simulators with Turing Rewards</a>. arXiv:2606.19336.</li><li id="ref-13">Rishitosh Kumar Singh, Amir Saeidi, Shamanthak Hegde, Shrinidhi Kumbhar and Chitta Baral (2026). <a href="https://arxiv.org/abs/2610.19560">τ-Emotion-Bench: Exposing the Interaction Fragility of LLM Agents through Real-World User Emotions</a>. arXiv:2610.19560.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="24-curriculum.html"><small>&larr; Previous</small>Curriculum, data mix and noisy tools</a><a class="next" href="26-engineering.html"><small>Next &rarr;</small>Engineering the loop</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The DPO family | Field notes on RL for LLMs</title>
+<meta name="description" content="IPO, KTO, ORPO and SimPO each relax one assumption. A guide to which one, and when.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 2 &middot; Learning from preferences</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html" class="here" aria-current="page"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 2 &middot; Post 9 of 30</div><h1>The DPO family</h1><p class="lede">IPO, KTO, ORPO and SimPO each relax one assumption. A guide to which one, and when.</p><div class="meta"><span>11 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="09-dpo-family" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="Four small cards each showing a differently shaped curve"><g filter="url(#pw-wash)"><ellipse class="wash w-ochre" cx="120" cy="140" rx="90" ry="60" transform="rotate(0 120 140)"/><ellipse class="wash w-indigo" cx="360" cy="140" rx="90" ry="60" transform="rotate(0 360 140)"/></g><g filter="url(#pw-ink)"><rect class="ink" x="34" y="80" width="90" height="110" rx="6"/><rect class="ink" x="142" y="80" width="90" height="110" rx="6"/><rect class="ink" x="250" y="80" width="90" height="110" rx="6"/><rect class="ink" x="358" y="80" width="90" height="110" rx="6"/><path class="ink" d="M46 96 Q60 168 112 170"/><path class="ink" d="M152 100 Q187 230 222 100"/><path class="ink" d="M260 96 Q300 96 300 170 L328 170"/><path class="ink" d="M368 96 Q372 170 430 170"/><text x="79" y="214" text-anchor="middle" class="">DPO</text><text x="187" y="214" text-anchor="middle" class="">IPO</text><text x="295" y="214" text-anchor="middle" class="">KTO</text><text x="403" y="214" text-anchor="middle" class="">SimPO</text></g></svg></div><figcaption>same idea, four different bowls</figcaption></figure><h2>One loss, four objections</h2>
+<p>DPO makes several assumptions: that your data comes in pairs, that you can afford a frozen reference model, that a log-sigmoid is the right shape, and that raw log-probability is a fair way to compare responses of different lengths. Each well-known variant drops one of them.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Method</th><th>The objection</th><th>What it changes</th><th>Reach for it when</th></tr></thead>
+<tbody>
+<tr><td><strong>DPO</strong></td><td></td><td>The baseline: log-sigmoid of a margin against a reference</td><td>You have clean pairs</td></tr>
+<tr><td><strong>IPO</strong></td><td>"The margin grows without limit"</td><td>A squared loss that pulls the margin to a fixed target</td><td>Preferences are near-unanimous and DPO overfits</td></tr>
+<tr><td><strong>KTO</strong></td><td>"I only have thumbs up and thumbs down"</td><td>Scores single responses against a reference point</td><td>Your data is unpaired</td></tr>
+<tr><td><strong>ORPO</strong></td><td>"Why two stages and two models?"</td><td>Adds a preference term to the SFT loss; no reference</td><td>You want one stage from a base model</td></tr>
+<tr><td><strong>SimPO</strong></td><td>"Long answers are penalised for being long"</td><td>Per-token average log-probability and a required margin; no reference</td><td>Memory is tight or lengths vary a lot</td></tr>
+</tbody></table></div>
+
+<p>The methods also differ in what they cost to run. DPO (<a href="08-dpo.html">post 08</a>) needs four forward passes per example: the policy and the frozen reference, each on the preferred response \(y_w\) and the rejected one \(y_l\). The reference passes can be done once, before training, and stored, but the reference model still has to be run. SimPO and ORPO drop it. The ORPO authors count this as half the forward passes per batch, and less memory.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 344" role="img" aria-label="Five rows, one per method. Each row has four slots for forward passes and a box saying what the loss computes. DPO and IPO fill all four slots: the policy and the reference on both responses. KTO runs the policy and the reference on one response, plus an optional mismatched pair for its reference point. SimPO and ORPO run only the policy, on both responses."><g filter="url(#pw-ink)"><rect class="b indigo mono" x="100" y="44" width="96" height="40" rx="8"/><rect class="b indigo mono" x="204" y="44" width="96" height="40" rx="8"/><rect class="b paper mono" x="308" y="44" width="96" height="40" rx="8"/><rect class="b paper mono" x="412" y="44" width="96" height="40" rx="8"/><rect class="b ochre " x="524" y="44" width="184" height="40" rx="8"/><rect class="b indigo mono" x="100" y="98" width="96" height="40" rx="8"/><rect class="b indigo mono" x="204" y="98" width="96" height="40" rx="8"/><rect class="b paper mono" x="308" y="98" width="96" height="40" rx="8"/><rect class="b paper mono" x="412" y="98" width="96" height="40" rx="8"/><rect class="b ochre " x="524" y="98" width="184" height="40" rx="8"/><rect class="b indigo mono" x="100" y="152" width="96" height="40" rx="8"/><rect class="b indigo mono" x="204" y="152" width="96" height="40" rx="8"/><rect class="b  dash mono" x="308" y="152" width="96" height="40" rx="8"/><rect class="b  dash mono" x="412" y="152" width="96" height="40" rx="8"/><rect class="b ochre " x="524" y="152" width="184" height="40" rx="8"/><rect class="b indigo mono" x="100" y="206" width="96" height="40" rx="8"/><rect class="b indigo mono" x="204" y="206" width="96" height="40" rx="8"/><rect class="b ochre " x="524" y="206" width="184" height="40" rx="8"/><rect class="b indigo mono" x="100" y="260" width="96" height="40" rx="8"/><rect class="b indigo mono" x="204" y="260" width="96" height="40" rx="8"/><rect class="b ochre " x="524" y="260" width="184" height="40" rx="8"/></g><g><text x="304" y="30.5" text-anchor="middle" class="s">forward passes for one training example</text><text x="616" y="30.5" text-anchor="middle" class="s">what the loss does with them</text><text x="52" y="68.5" text-anchor="middle" class="t">DPO</text><text x="148.0" y="68.5" text-anchor="middle" class="m">πθ(y_w)</text><text x="252.0" y="68.5" text-anchor="middle" class="m">πθ(y_l)</text><text x="356.0" y="68.5" text-anchor="middle" class="m">πref(y_w)</text><text x="460.0" y="68.5" text-anchor="middle" class="m">πref(y_l)</text><text x="616.0" y="68.5" text-anchor="middle">−log σ(β(Δw − Δl))</text><text x="52" y="122.5" text-anchor="middle" class="t">IPO</text><text x="148.0" y="122.5" text-anchor="middle" class="m">πθ(y_w)</text><text x="252.0" y="122.5" text-anchor="middle" class="m">πθ(y_l)</text><text x="356.0" y="122.5" text-anchor="middle" class="m">πref(y_w)</text><text x="460.0" y="122.5" text-anchor="middle" class="m">πref(y_l)</text><text x="616.0" y="122.5" text-anchor="middle">((Δw − Δl) − 1/2τ)²</text><text x="52" y="176.5" text-anchor="middle" class="t">KTO</text><text x="148.0" y="176.5" text-anchor="middle" class="m">πθ(y)</text><text x="252.0" y="176.5" text-anchor="middle" class="m">πref(y)</text><text x="356.0" y="176.5" text-anchor="middle" class="m">πθ(y′)</text><text x="460.0" y="176.5" text-anchor="middle" class="m">πref(y′)</text><text x="616.0" y="176.5" text-anchor="middle">each y alone, against z₀</text><text x="52" y="230.5" text-anchor="middle" class="t">SimPO</text><text x="148.0" y="230.5" text-anchor="middle" class="m">πθ(y_w)</text><text x="252.0" y="230.5" text-anchor="middle" class="m">πθ(y_l)</text><text x="408" y="230.5" text-anchor="middle" class="s">no reference</text><text x="616.0" y="230.5" text-anchor="middle">per-token means, margin γ</text><text x="52" y="284.5" text-anchor="middle" class="t">ORPO</text><text x="148.0" y="284.5" text-anchor="middle" class="m">πθ(y_w)</text><text x="252.0" y="284.5" text-anchor="middle" class="m">πθ(y_l)</text><text x="408" y="284.5" text-anchor="middle" class="s">no reference</text><text x="616.0" y="284.5" text-anchor="middle">SFT loss + λ · odds term</text><text x="360" y="330.5" text-anchor="middle" class="s">indigo: trained policy · paper: frozen reference · dashed: KTO’s mismatched y′ for z₀, skippable after SFT</text></g></svg><figcaption>what each loss has to compute per example: DPO and IPO need four forward passes, SimPO and ORPO need two</figcaption></figure>
+<h2>IPO: give the margin somewhere to stop</h2>
+<p>When every annotator agrees that A beats B, the log-sigmoid loss is never satisfied: a margin of 5 is better than 4, 50 better than 5. The model keeps widening it, and the KL regularisation that \(\beta\) was meant to provide stops having any effect. IPO replaces the loss with a regression to a finite target:<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<div class="eq">$$\mathcal{L}_\text{IPO} = \mathbb{E}\Big[\big((\Delta_w - \Delta_l) - \tfrac{1}{2\tau}\big)^2\Big]$$</div>
+
+<p>Here \(\Delta_w = \log \pi_\theta(y_w \mid x) - \log \pi_\text{ref}(y_w \mid x)\) and \(\Delta_l\) is the same for the rejected answer, so \(\Delta_w - \Delta_l\) is DPO's margin. The target \(1/(2\tau)\) plays the part of DPO's \(\beta\): a small \(\tau\) allows a large margin.</p>
+<h3>Why DPO's margin has nowhere to stop</h3>
+<p>The IPO paper's argument is about the data, not the optimiser. DPO assumes the Bradley-Terry model of <a href="06-reward-models.html">post 06</a>, where the probability that \(y_w\) beats \(y_l\) is a sigmoid of a reward difference. If the preference in the data is certain, \(\hat{p}(y_w \succ y_l) = 1\), the reward difference that explains it is infinite. The best DPO policy then gives \(y_l\) zero probability, whatever value of \(\beta\) is chosen, so the KL regularisation that \(\beta\) was supposed to provide does nothing.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The paper adds that this is a finite-data problem as much as a modelling one. Even if the true preference is 0.8, a pair seen only a few times may have been preferred every time, and then the empirical estimate is 1.</p>
+<p>The gradients show the same thing. Write \(h = \Delta_w - \Delta_l\) for the margin. DPO pushes \(h\) up with weight \(\beta\,\sigma(-\beta h)\), which shrinks as \(h\) grows but never reaches zero. IPO pushes with \(-2\big(h - \tfrac{1}{2\tau}\big)\), which is zero at the target and changes sign past it.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>DPO with \(\beta = 0.1\). At margin \(h = 0\) the push is \(0.1 \times \sigma(0) = 0.050\). At \(h = 20\) it is \(0.1 \times \sigma(-2) = 0.012\). At \(h = 40\) it is \(0.1 \times \sigma(-4) = 0.0018\). Smaller every time, but always upwards.</p>
+<p>IPO with \(\tau = 0.25\), so the target is \(1/(2 \times 0.25) = 2\). At \(h = 0\) the push is \(-2 \times (0 - 2) = +4\). At \(h = 2\) it is 0. At \(h = 3\) it is \(-2\): the margin is pulled back.</p></div>
+<p>A 2026 analysis solves both as differential equations: under gradient flow the DPO margin grows without bound, like \(\log t\), while the IPO margin converges to \(1/(2\tau)\).<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<h2>KTO: learn from single labels</h2>
+<p>KTO treats each response on its own.<sup class="cite">[<a href="#ref-4">4</a>]</sup> With \(\Delta\) the response's log-ratio against the reference and \(z_0\) a reference point, a desirable response is pushed to have \(\Delta\) above \(z_0\) and an undesirable one below it:</p>
+<div class="eq">$$\mathcal{L}_\text{KTO} = \mathbb{E}_\text{good}\big[1 - \sigma(\beta(\Delta - z_0))\big] + \mathbb{E}_\text{bad}\big[1 - \sigma(\beta(z_0 - \Delta))\big]$$</div>
+<p>No pairing is needed, so a log of thumbs-up and thumbs-down clicks is usable as it stands.</p>
+<h3>The details that make KTO work</h3>
+<p>The name comes from Kahneman and Tversky's prospect theory, in which people judge an outcome as a gain or a loss relative to a reference point and weigh losses more heavily. The full loss has a weight \(\lambda_D\) for desirable examples and \(\lambda_U\) for undesirable ones, and the formula above is the case \(\lambda_D = \lambda_U = 1\).<sup class="cite">[<a href="#ref-4">4</a>]</sup> Three details matter in practice, all from the paper.</p>
+<p><strong>The reference point.</strong> \(z_0\) stands for the KL divergence between the policy and the reference. Sampling from the policy to measure it would be slow, so KTO estimates it from the batch itself: it pairs each prompt with another example's response, \((x_1, y_2), (x_2, y_3), \dots, (x_m, y_1)\), averages the log-ratios of these mismatched pairs, and clamps the result at zero. It is a biased estimate, and it costs an extra forward pass. The authors say it can be replaced by \(z_0 = 0\) when KTO follows SFT on the same data, and must be estimated otherwise. No gradient flows through it.</p>
+<p><strong>Imbalanced labels.</strong> Thumbs-down clicks often outnumber thumbs-up clicks, or the other way round. With \(n_D\) desirable and \(n_U\) undesirable examples, the paper recommends choosing the weights so that \(\lambda_D n_D / (\lambda_U n_U)\) lies between 1 and 3/2. With one desirable example for every ten undesirable ones, that means \(\lambda_U = 1\) and \(\lambda_D\) between 10 and 15.</p>
+<p><strong>Learning rate.</strong> The paper's default for KTO is \(5 \times 10^{-6}\), against \(5 \times 10^{-7}\) for DPO at the 8B scale. Its warning sign of a learning rate that is too high: the implied rewards of desirable examples fall along with those of undesirable ones. To train on pairwise data, KTO simply treats every \(y_w\) as desirable and every \(y_l\) as undesirable, which the authors call a naive assumption made for simplicity.</p>
+
+
+<h2>SimPO: compare per token, and demand a lead</h2>
+<p>SimPO drops the reference model<sup class="cite">[<a href="#ref-5">5</a>]</sup> and uses the average log-probability per token as the implicit reward. A pair is only considered solved once the winner leads by a margin \(\gamma\):</p>
+<div class="eq">$$\mathcal{L}_\text{SimPO} = -\,\mathbb{E}\left[\log \sigma\!\left(\frac{\beta}{|y_w|}\log \pi_\theta(y_w \mid x) - \frac{\beta}{|y_l|}\log \pi_\theta(y_l \mid x) - \gamma\right)\right]$$</div>
+
+<p>The scales differ from DPO's. A per-token average log-probability moves by fractions of a unit where a summed log-ratio moves by many, so SimPO needs a much larger \(\beta\). The paper's advice is \(\beta\) between 2.0 and 2.5 and \(\gamma\) between 0.5 and 1.5, and it stresses that every one of these offline methods, DPO included, needs its hyperparameters tuned to perform well.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+<div class="note example"><b>Worked example: why length normalisation matters</b>
+<p>The preferred answer has 50 tokens and total log-probability \(-40\). The rejected answer has 200 tokens and total log-probability \(-120\).</p>
+<p>On raw log-probability the preferred answer is far ahead, \(-40\) against \(-120\). But that lead is mostly an accident of length: more tokens, more negative terms.</p>
+<p>Per token, the preferred answer scores \(-40/50 = -0.80\) and the rejected one \(-120/200 = -0.60\). The model actually finds the rejected answer <em>more</em> fluent token for token. SimPO sees a pair that still needs work. A raw-likelihood loss sees a pair that is already won.</p></div>
+
+<div data-widget="losses"></div>
+
+<h2>ORPO: fold it into fine-tuning</h2>
+<p>ORPO keeps the ordinary SFT loss<sup class="cite">[<a href="#ref-1">1</a>]</sup> on the preferred response and adds a penalty on the odds of the rejected one. There is no reference model and no separate alignment stage, which halves the forward passes.</p>
+<p>The odds of a response are \(P/(1-P)\), where ORPO takes \(P\) to be the response's average per-token probability: \(\log P_\theta(y \mid x) = \frac{1}{m}\sum_t \log \pi_\theta(y_t \mid x, y_{&lt;t})\) for a response of \(m\) tokens. The loss is</p>
+<div class="eq">$$\mathcal{L}_\text{ORPO} = \mathcal{L}_\text{SFT}(y_w) \;-\; \lambda \log \sigma\!\left(\log \frac{\text{odds}_\theta(y_w \mid x)}{\text{odds}_\theta(y_l \mid x)}\right)$$</div>
+<p>The first term is ordinary next-token cross-entropy on the preferred response. The second asks for the preferred response to have higher odds than the rejected one. The paper's Mistral-7B model that outperformed the Zephyr models used \(\lambda = 0.1\).<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Use the pair from the SimPO example: average log-probabilities \(-0.80\) for the preferred answer and \(-0.60\) for the rejected one.</p>
+<p>\(P_w = e^{-0.80} = 0.449\), odds \(0.449/0.551 = 0.816\). \(P_l = e^{-0.60} = 0.549\), odds \(0.549/0.451 = 1.216\).</p>
+<p>Log odds ratio: \(\ln(0.816/1.216) = -0.399\). Odds term: \(-\log \sigma(-0.399) = 0.913\). SFT term: 0.80. With \(\lambda = 0.1\) the loss is \(0.80 + 0.091 = 0.891\).</p>
+<p>The SFT term is almost nine times the preference term. ORPO is mostly fine-tuning on the good answer, with a gentle push against the bad one.</p></div>
+<p>That balance shows in training. In the paper's appendix, with \(\lambda = 0.1\) the log-probabilities of the rejected responses do not fall; the term is satisfied by raising the chosen ones instead.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The code below finds the same.</p>
+
+<h2>What a pairwise loss cannot see</h2>
+<p>DPO, IPO and SimPO all depend on the two responses only through their difference. Move both log-probabilities down by the same amount (for SimPO, the same amount per token) and the loss does not change. The figure shows three outcomes with the same gap.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 300" role="img" aria-label="Three panels with the same vertical scale, the log-ratio against the reference. In each, the preferred answer sits four units above the rejected one. In the first both have moved apart around zero, in the second only the rejected answer went down, in the third both went down. The DPO loss is the same in all three."><g filter="url(#pw-ink)"><path class="a" d="M60 40 L60 250"/><path class="a dash" d="M60 110 L86 110"/><path class="a dash" d="M170 110 L184 110"/><rect class="b sage mono" x="90" y="57" width="76" height="26" rx="8"/><rect class="b madder mono" x="90" y="137" width="76" height="26" rx="8"/><path class="a" d="M190 70 L190 150" marker-end="url(#dg-arrow)" marker-start="url(#dg-arrow)"/><path class="a" d="M292 40 L292 250"/><path class="a dash" d="M292 110 L318 110"/><path class="a dash" d="M402 110 L416 110"/><rect class="b sage mono" x="322" y="97" width="76" height="26" rx="8"/><rect class="b madder mono" x="322" y="177" width="76" height="26" rx="8"/><path class="a" d="M422 110 L422 190" marker-end="url(#dg-arrow)" marker-start="url(#dg-arrow)"/><path class="a" d="M524 40 L524 250"/><path class="a dash" d="M524 110 L550 110"/><path class="a dash" d="M634 110 L648 110"/><rect class="b sage mono" x="554" y="137" width="76" height="26" rx="8"/><rect class="b madder mono" x="554" y="217" width="76" height="26" rx="8"/><path class="a" d="M654 150 L654 230" marker-end="url(#dg-arrow)" marker-start="url(#dg-arrow)"/></g><g><text x="130" y="26.5" text-anchor="middle" class="t">both move apart</text><text x="52" y="48.5" text-anchor="end" class="s">+3</text><text x="52" y="118.5" text-anchor="end" class="s">0</text><text x="52" y="238.5" text-anchor="end" class="s">−6</text><text x="128.0" y="74.5" text-anchor="middle" class="m">y_w: +2</text><text x="128.0" y="154.5" text-anchor="middle" class="m">y_l: -2</text><text x="216" y="106.5" text-anchor="middle" class="s">gap</text><text x="216" y="122.5" text-anchor="middle" class="s">4</text><text x="362" y="26.5" text-anchor="middle" class="t">only y_l goes down</text><text x="284" y="48.5" text-anchor="end" class="s">+3</text><text x="284" y="118.5" text-anchor="end" class="s">0</text><text x="284" y="238.5" text-anchor="end" class="s">−6</text><text x="360.0" y="114.5" text-anchor="middle" class="m">y_w: 0</text><text x="360.0" y="194.5" text-anchor="middle" class="m">y_l: -4</text><text x="448" y="146.5" text-anchor="middle" class="s">gap</text><text x="448" y="162.5" text-anchor="middle" class="s">4</text><text x="594" y="26.5" text-anchor="middle" class="t">both go down</text><text x="516" y="48.5" text-anchor="end" class="s">+3</text><text x="516" y="118.5" text-anchor="end" class="s">0</text><text x="516" y="238.5" text-anchor="end" class="s">−6</text><text x="592.0" y="154.5" text-anchor="middle" class="m">y_w: -2</text><text x="592.0" y="234.5" text-anchor="middle" class="m">y_l: -6</text><text x="680" y="186.5" text-anchor="middle" class="s">gap</text><text x="680" y="202.5" text-anchor="middle" class="s">4</text><text x="360" y="286.5" text-anchor="middle" class="s">vertical axis: Δ = log πθ(y) − log πref(y) · DPO loss with β = 0.1: −log σ(0.4) = 0.513 in every panel</text></g></svg><figcaption>a pairwise loss sees only the gap: these three outcomes cost DPO exactly the same</figcaption></figure>
+<p>The third panel is not a curiosity. Razin and colleagues call it <strong>likelihood displacement</strong>: during DPO training the probability of the preferred response often falls. Where does the probability go? To other responses, sometimes ones with the opposite meaning. Training a model to prefer "No" over "Never" can sharply raise the probability of "Yes". On refusals of unsafe prompts it lowered the refusal rate of Llama-3-8B-Instruct from 74.4% to 33.4%. They trace it to pairs whose two responses have similar embeddings, and filtering out such pairs helped.<sup class="cite">[<a href="#ref-6">6</a>]</sup></p>
+<p>The family has three answers to this. ORPO anchors the preferred response with an SFT term, which is why its \(y_w\) rises. A 2026 method adds a regulariser that maintains the total length-normalised probability of the chosen and rejected responses.<sup class="cite">[<a href="#ref-7">7</a>]</sup> AlphaPO changes the shape of the reward function to control displacement.<sup class="cite">[<a href="#ref-8">8</a>]</sup> All three are ways of telling the loss about the level, not only the gap.</p>
+
+
+<h2>In code</h2>
+<p>All five losses, written from their formulas and applied to one real preference pair with the 135M chat model. The model at the start is also the reference. For each loss the script prints the push it gives each response at the start (minus the derivative of the loss with respect to that response's log-probability), then trains a fresh copy for 12 steps with AdamW and tracks the margin \(\Delta_w - \Delta_l\). Twelve steps on one pair is deliberate overfitting, to make the shape of each loss visible.</p>
+<pre class="code"><code><span class="k">import</span> torch, torch.nn.functional <span class="k">as</span> F
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+start = {k: v.clone() <span class="k">for</span> k, v <span class="k">in</span> model.state_dict().items()}    <span class="c"># also the reference model</span>
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"Is the Sun a star? Answer briefly."</span>}]
+x = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>).input_ids
+y_w, y_l = [tok(s + <span class="s">"&lt;|im_end|&gt;"</span>, add_special_tokens=<span class="k">False</span>).input_ids <span class="k">for</span> s <span class="k">in</span>
+            (<span class="s">"Yes. The Sun is a star."</span>, <span class="s">"No. The Sun is a planet that orbits the Earth."</span>)]
+n_w, n_l = len(y_w), len(y_l)
+ids = torch.tensor([x + y_w + [0] * (n_l - n_w), x + y_l])   <span class="c"># right padding is harmless</span>
+
+<span class="k">def</span> logp():                        <span class="c"># log pi(y_w | x) and log pi(y_l | x), summed over tokens</span>
+    lp = model(ids).logits[:, len(x) - 1:-1].log_softmax(-1)
+    <span class="k">return</span> [lp[i, torch.arange(len(y)), y].sum() <span class="k">for</span> i, y <span class="k">in</span> enumerate((y_w, y_l))]
+
+<span class="k">with</span> torch.no_grad():
+    ref_w, ref_l = logp()
+beta, tau, beta_s, gamma, lam, z0 = 0.1, 0.25, 2.0, 1.0, 0.1, 0.0   <span class="c"># IPO target: 2</span>
+log_odds = <span class="k">lambda</span> m: m - torch.log1p(-m.exp())        <span class="c"># m = mean log-prob, odds = P/(1-P)</span>
+
+<span class="k">def</span> loss(method, lw, ll):
+    d_w, d_l = lw - ref_w, ll - ref_l                  <span class="c"># log-ratios against the reference</span>
+    <span class="k">if</span> method == <span class="s">"DPO"</span>:   <span class="k">return</span> -F.logsigmoid(beta * (d_w - d_l))
+    <span class="k">if</span> method == <span class="s">"IPO"</span>:   <span class="k">return</span> ((d_w - d_l) - 1 / (2 * tau)) ** 2
+    <span class="k">if</span> method == <span class="s">"KTO"</span>:   <span class="k">return</span> (1 - torch.sigmoid(beta * (d_w - z0))) \
+                                 + (1 - torch.sigmoid(beta * (z0 - d_l)))
+    <span class="k">if</span> method == <span class="s">"SimPO"</span>: <span class="k">return</span> -F.logsigmoid(beta_s * (lw / n_w - ll / n_l) - gamma)
+    <span class="k">if</span> method == <span class="s">"ORPO"</span>:  <span class="k">return</span> -lw / n_w - lam * F.logsigmoid(log_odds(lw / n_w)
+                                                                  - log_odds(ll / n_l))
+
+print(<span class="s">"y_w: %d tokens, log pi %.2f (%.3f per token); y_l: %d tokens, log pi %.2f (%.3f)"</span>
+      % (n_w, ref_w, ref_w / n_w, n_l, ref_l, ref_l / n_l))
+print(<span class="s">"method  push on y_w, y_l   margin after 4, 8, 12 steps   change y_w   y_l"</span>)
+<span class="k">for</span> method <span class="k">in</span> [<span class="s">"DPO"</span>, <span class="s">"IPO"</span>, <span class="s">"KTO"</span>, <span class="s">"SimPO"</span>, <span class="s">"ORPO"</span>]:
+    a, b = ref_w.clone().requires_grad_(), ref_l.clone().requires_grad_()
+    push = [-g.item() <span class="k">for</span> g <span class="k">in</span> torch.autograd.grad(loss(method, a, b), (a, b))]
+    model.load_state_dict(start)                       <span class="c"># every method starts from here</span>
+    opt = torch.optim.AdamW(model.parameters(), lr=5e-6)
+    margins = []
+    <span class="k">for</span> step <span class="k">in</span> range(1, 13):
+        loss(method, *logp()).backward(); opt.step(); opt.zero_grad()
+        <span class="k">if</span> step % 4 == 0:
+            <span class="k">with</span> torch.no_grad():
+                lw, ll = logp()
+            margins.append((lw - ref_w) - (ll - ref_l))
+    print(<span class="s">"%-6s %+8.3f %+7.3f %10.2f %6.2f %6.2f %12.2f %6.2f"</span> % (method, *push, *margins,
+          lw - ref_w, ll - ref_l))
+</code></pre><pre class="out"><code>y_w: 9 tokens, log pi -11.01 (-1.223 per token); y_l: 13 tokens, log pi -28.22 (-2.171)
+method  push on y_w, y_l   margin after 4, 8, 12 steps   change y_w   y_l
+DPO      +0.050  -0.050      19.85  37.13  49.94         6.34 -43.60
+IPO      +4.000  -4.000       0.13   3.09   1.81         1.82   0.01
+KTO      +0.025  -0.025      20.39  39.61  53.71         9.57 -44.13
+SimPO    +0.064  -0.045      17.40  29.32  37.12         7.55 -29.57
+ORPO     +0.115  -0.002       5.55   9.53  13.07        10.52  -2.55</code></pre>
+<p>The pushes match the formulas. DPO pushes the two responses equally and oppositely by \(\beta/2 = 0.050\). KTO's push is half that, 0.025, because the slope of \(\sigma\) at zero is 1/4 and each response is scored alone. IPO's is \(\pm 4\), eighty times DPO's; Adam rescales gradients, so this matters less than it would with plain gradient descent, but it is one reason each loss needs its own learning rate. SimPO is lopsided, +0.064 against −0.045, because each push is divided by the response's length, 9 tokens against 13. ORPO pushes the preferred answer up by 0.115, of which \(1/9 = 0.111\) is the SFT term, and barely touches the rejected one.</p>
+<p>The margins tell the main story. DPO, KTO and SimPO are still widening theirs after 12 steps, at 49.94, 53.71 and 37.12, and they did it mostly by driving the rejected answer down, by 43.60 under DPO. IPO overshoots its target of 2, reaching 3.09 after 8 steps, and is pulled back to 1.81. ORPO's margin of 13.07 comes mostly from raising the preferred answer, +10.52, while the rejected one moves by −2.55, as the ORPO appendix describes. On this single pair the preferred answer became more likely under every loss. Likelihood displacement depends on the data, which is why it shows up in some datasets and not others.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Offline is the bigger choice than the loss.</strong> All of these methods are trained on a fixed set of pairs. A 2025 study compared offline DPO with semi-online DPO, which regenerates its pairs from the current model every few steps, fully online DPO and GRPO (<a href="12-grpo.html">post 12</a>), on verifiable maths and on open-ended instruction following. The online and semi-online variants performed similarly to each other and all strongly outperformed offline training.<sup class="cite">[<a href="#ref-9">9</a>]</sup> If you can sample from the model and score the samples, refreshing the pairs is likely to matter more than which member of the family you pick (<a href="07-rlhf.html">post 07</a>, <a href="10-rlaif-rubrics.html">post 10</a>).</p>
+<p><strong>Margins, made exact.</strong> The margin-dynamics analysis above also found that label noise changes DPO qualitatively, turning its unbounded margin into a bounded one, while it changes IPO only quantitatively. It proved that adding label smoothing to SimPO creates a finite margin it settles at, \(\Delta^* = \beta^{-1}\log\big((1-\varepsilon)/\varepsilon\big)\), and tested that setting on three 8B to 9B models.<sup class="cite">[<a href="#ref-3">3</a>]</sup> With \(\beta = 2\) and \(\varepsilon = 0.05\), that margin is \(0.5 \times \ln 19 = 1.47\).</p>
+<p><strong>The level, not only the gap.</strong> AlphaPO reports about 7% to 10% relative improvement over SimPO on the instruct versions of Mistral-7B and Llama3-8B by reshaping the reward.<sup class="cite">[<a href="#ref-8">8</a>]</sup> The 2026 normalised-reward regulariser found that a large share of the likelihood changes comes from a small set of outlier tokens, and reported a relative gain of more than 20% in AlpacaEval2 on Llama-3.1-8B-Instruct.<sup class="cite">[<a href="#ref-7">7</a>]</sup></p>
+<p><strong>Fewer knobs.</strong> SimPER removes the hyperparameters and the reference model altogether: it optimises the inverse perplexity of the chosen and rejected responses, and reported gains of up to 5.7 points on AlpacaEval 2 over earlier methods.<sup class="cite">[<a href="#ref-10">10</a>]</sup> The 2026 unification paper in the Insight below organises the whole family along three axes: the preference model under the loss, how deviation from the reference is controlled, and whether the data is online or offline. Its third axis is the one the first paragraph of this section is about.<sup class="cite">[<a href="#ref-11">11</a>]</sup></p>
+<div class="note insight"><b>Insight</b>
+<p>A 2026 unification paper argues that this whole family differs along only a few axes, beginning with <a href="https://arxiv.org/abs/2601.06108">which preference likelihood model</a><sup class="cite">[<a href="#ref-11">11</a>]</sup> sits under the loss. Newer work has shifted from reshaping the loss to cleaning the data, for example ranking candidate responses and <a href="https://www.turingpost.com/p/reasoning-rl-in-2026">discarding ambiguous pairs</a><sup class="cite">[<a href="#ref-12">12</a>]</sup>. Once the loss is reasonable, pair quality is the bottleneck.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Choose by the data you have: pairs, single labels, or pairs plus a base model.</li>
+<li>IPO bounds the margin, KTO removes pairing, ORPO removes a stage, SimPO removes length bias and the reference.</li>
+<li>All of them remain offline. None explores.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>You have a log of thumbs-up and thumbs-down clicks on single responses. Which method fits?</span></summary><div class="ans"><p>KTO. It scores each response on its own and needs no pairs.</p></div></details><details><summary><span>Answer A has 100 tokens and total log-probability \(-50\). Answer B has 20 tokens and \(-16\). Which does the model find more likely per token?</span></summary><div class="ans"><p>A, at \(-0.50\) per token against \(-0.80\) for B. On raw totals B looks far ahead, only because it is shorter. SimPO compares per token.</p></div></details><details><summary><span>What problem does IPO fix?</span></summary><div class="ans"><p>With near-unanimous preferences the log-sigmoid loss keeps widening the margin without limit. IPO uses a squared loss with a fixed target, so the margin has somewhere to stop.</p></div></details><details><summary><span>DPO with \(\beta = 0.1\) has driven a pair's margin to \(h = 30\). How hard does it still push, and what would IPO with \(\tau = 0.1\) do at the same margin?</span></summary><div class="ans"><p>DPO pushes with \(\beta\,\sigma(-\beta h) = 0.1 \times \sigma(-3) = 0.1 \times 0.047 = 0.0047\): small, but still upwards. IPO's target is \(1/(2 \times 0.1) = 5\), so its push is \(-2 \times (30 - 5) = -50\): it pulls the margin back hard.</p></div></details><details><summary><span>You have 2,000 thumbs-up and 20,000 thumbs-down examples for KTO, and \(\lambda_U = 1\). What range for \(\lambda_D\) does the KTO paper recommend?</span></summary><div class="ans"><p>It wants \(\lambda_D n_D / (\lambda_U n_U)\) between 1 and 3/2. Here \(n_D / n_U = 1/10\), so \(\lambda_D / 10 \in [1, 1.5]\): \(\lambda_D\) between 10 and 15.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Jiwoo Hong, Noah Lee and James Thorne (2024). <a href="https://arxiv.org/abs/2403.07691">ORPO: Monolithic Preference Optimization without Reference Model</a>. arXiv:2403.07691.</li><li id="ref-2">Mohammad Gheshlaghi Azar, Mark Rowland, Bilal Piot, et al. (2023). <a href="https://arxiv.org/abs/2310.12036">A General Theoretical Paradigm to Understand Learning from Human Preferences</a>. arXiv:2310.12036.</li><li id="ref-3">Xingzi Xu, Mehmet Saygin Seyfioglu and Karim Bouyarmane (2026). <a href="https://arxiv.org/abs/2611.21766">Margin Dynamics for Large Language Model Alignment</a>. arXiv:2611.21766.</li><li id="ref-4">Kawin Ethayarajh, Winnie Xu, Niklas Muennighoff, Dan Jurafsky and Douwe Kiela (2024). <a href="https://arxiv.org/abs/2402.01306">KTO: Model Alignment as Prospect Theoretic Optimization</a>. arXiv:2402.01306.</li><li id="ref-5">Yu Meng, Mengzhou Xia and Danqi Chen (2024). <a href="https://arxiv.org/abs/2405.14734">SimPO: Simple Preference Optimization with a Reference-Free Reward</a>. arXiv:2405.14734.</li><li id="ref-6">Noam Razin, Sadhika Malladi, Adithya Bhaskar, Danqi Chen, Sanjeev Arora and Boris Hanin (2024). <a href="https://arxiv.org/abs/2410.08847">Unintentional Unalignment: Likelihood Displacement in Direct Preference Optimization</a>. arXiv:2410.08847.</li><li id="ref-7">Shawn Im, Federico Danieli, Skyler Seto, Barry-John Theobald and Katherine Metcalf (2026). <a href="https://arxiv.org/abs/2607.16240">Normalized Rewards for Preference Optimization</a>. arXiv:2607.16240.</li><li id="ref-8">Aman Gupta, Shao Tang, Qingquan Song, et al. (2025). <a href="https://arxiv.org/abs/2501.03884">AlphaPO: Reward Shape Matters for LLM Alignment</a>. arXiv:2501.03884.</li><li id="ref-9">Jack Lanchantin, Angelica Chen, Janice Lan, et al. (2025). <a href="https://arxiv.org/abs/2506.21495">Bridging Offline and Online Reinforcement Learning for LLMs</a>. arXiv:2506.21495.</li><li id="ref-10">Teng Xiao, Yige Yuan, Zhengyu Chen, et al. (2025). <a href="https://arxiv.org/abs/2502.00883">SimPER: A Minimalist Approach to Preference Alignment without Hyperparameters</a>. arXiv:2502.00883.</li><li id="ref-11">Tarun Raheja and Nilay Pochhi (2026). <a href="https://arxiv.org/abs/2601.06108">From RLHF to Direct Alignment: A Theoretical Unification of Preference Learning for Large Language Models</a>. arXiv:2601.06108.</li><li id="ref-12">Alyona Vert (2026). <a href="https://www.turingpost.com/p/reasoning-rl-in-2026">Reasoning RL in 2026: GRPO, DPO, RLVR, Agentic PO &amp; Beyond</a>. Turing Post, 7 June 2026.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="08-dpo.html"><small>&larr; Previous</small>DPO: the reward model disappears</a><a class="next" href="10-rlaif-rubrics.html"><small>Next &rarr;</small>AI feedback and rubric rewards</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

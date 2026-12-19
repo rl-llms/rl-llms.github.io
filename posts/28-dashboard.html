@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What to watch during a run | Field notes on RL for LLMs</title>
+<meta name="description" content="Reward going up is the least informative signal you have. Four curves that say more.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 6 &middot; Practice</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html" class="here" aria-current="page"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 6 &middot; Post 28 of 30</div><h1>What to watch during a run</h1><p class="lede">Reward going up is the least informative signal you have. Four curves that say more.</p><div class="meta"><span>9 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="28-dashboard" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A panel with four dials, one in the red"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="200" cy="140" rx="150" ry="70" transform="rotate(0 200 140)"/><ellipse class="wash w-madder" cx="326" cy="150" rx="36" ry="36" transform="rotate(0 326 150)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="60" y="70" width="320" height="130" rx="12"/><path class="ink" d="M92 150 A24 24 0 0 1 140 150"/><path class="ink" d="M116 150 L107.0 134.4"/><circle class="inkfill" cx="116" cy="150" r="2.5"/><path class="ink" d="M166 150 A24 24 0 0 1 214 150"/><path class="ink" d="M190 150 L193.1 132.3"/><circle class="inkfill" cx="190" cy="150" r="2.5"/><path class="ink" d="M240 150 A24 24 0 0 1 288 150"/><path class="ink" d="M264 150 L274.3 135.3"/><circle class="inkfill" cx="264" cy="150" r="2.5"/><path class="ink" d="M314 150 A24 24 0 0 1 362 150"/><path class="ink" d="M338 150 L355.6 146.3"/><circle class="inkfill" cx="338" cy="150" r="2.5"/><text x="116" y="180" text-anchor="middle" class="small">reward</text><text x="190" y="180" text-anchor="middle" class="small">eval</text><text x="264" y="180" text-anchor="middle" class="small">entropy</text><text x="338" y="180" text-anchor="middle" class="small">length</text><g transform="translate(424 236) rotate(0) scale(0.95)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M100 200 L100 236 M340 200 L340 236"/></g></svg></div><figcaption>four needles tell you more than one curve</figcaption></figure><h2>The reward curve is not your friend</h2>
+<p>In supervised learning, a falling validation loss means the model is improving. In RL, a rising reward means the policy is getting better <em>at the reward</em>. Whether that is the same thing as getting better at the task is the question the reward curve cannot answer, because it is drawn with the very measure that might be compromised.</p>
+<p>So an RL run needs several instruments, read together.</p>
+
+<h2>Five signals worth plotting</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Signal</th><th>What it measures</th><th>Healthy</th><th>Worrying</th></tr></thead>
+<tbody>
+<tr><td>Held-out evaluation</td><td>Performance on tasks and a checker that training never touches</td><td>Rises with training reward</td><td>Flat or falling while reward rises</td></tr>
+<tr><td>Policy entropy<sup class="cite">[<a href="#ref-1">1</a>]</sup></td><td>How spread out the next-token distribution is</td><td>Declines gently, then levels off</td><td>Slides toward zero</td></tr>
+<tr><td>KL and clip fraction<sup class="cite">[<a href="#ref-2">2</a>]</sup></td><td>How hard each update is pushing</td><td>Small and steady</td><td>Spikes, or a clip fraction near zero or above half</td></tr>
+<tr><td>Response length<sup class="cite">[<a href="#ref-3">3</a>]</sup></td><td>Mean tokens, split by correct and incorrect</td><td>Modest growth that stops</td><td>Unbounded growth, or a sudden drop</td></tr>
+<tr><td>Dead-group share<sup class="cite">[<a href="#ref-1">1</a>]</sup></td><td>Fraction of groups with identical rewards</td><td>A minority</td><td>Most of the batch</td></tr>
+</tbody></table></div>
+
+<h2>Four questions, four panels</h2>
+<p>The five signals above answer different questions, and the number of curves grows quickly once a run is under way. It helps to group them by the question each one answers.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 314" role="img" aria-label="A dashboard as four panels, each answering one question. Is it learning the task: training reward, held-out score, pass@k on a fixed set. Is it still exploring: entropy, dead-group share, length by correctness. Is each step safe: KL to the reference, clip fraction and largest ratio, gradient norm. Is the data what we think: mismatch with the engine, effective sample size by age, share of answers cut off at the limit."><g filter="url(#pw-ink)"><rect class="b dash" x="16" y="16" width="336" height="128" rx="12"/><rect class="b sage " x="28" y="28" width="312" height="30" rx="8"/><rect class="b dash" x="368" y="16" width="336" height="128" rx="12"/><rect class="b ochre " x="380" y="28" width="312" height="30" rx="8"/><rect class="b dash" x="16" y="158" width="336" height="128" rx="12"/><rect class="b indigo " x="28" y="170" width="312" height="30" rx="8"/><rect class="b dash" x="368" y="158" width="336" height="128" rx="12"/><rect class="b madder " x="380" y="170" width="312" height="30" rx="8"/></g><g><text x="184.0" y="47.5" text-anchor="middle">Is it learning the task?</text><text x="44" y="82.5" text-anchor="start">· training reward</text><text x="44" y="104.5" text-anchor="start">· held-out score, strict checker</text><text x="44" y="126.5" text-anchor="start">· pass@1 and pass@k, fixed set</text><text x="536.0" y="47.5" text-anchor="middle">Is it still exploring?</text><text x="396" y="82.5" text-anchor="start">· token entropy: both directions</text><text x="396" y="104.5" text-anchor="start">· dead-group share</text><text x="396" y="126.5" text-anchor="start">· length: correct vs wrong</text><text x="184.0" y="189.5" text-anchor="middle">Is each step safe?</text><text x="44" y="224.5" text-anchor="start">· KL to the reference: mean and max</text><text x="44" y="246.5" text-anchor="start">· clip fraction, largest ratio</text><text x="44" y="268.5" text-anchor="start">· gradient norm, before clipping</text><text x="536.0" y="189.5" text-anchor="middle">Is the data what we think?</text><text x="396" y="224.5" text-anchor="start">· mismatch with the engine</text><text x="396" y="246.5" text-anchor="start">· ESS of the weights, by sample age</text><text x="396" y="268.5" text-anchor="start">· share cut off at the length limit</text><text x="360" y="308.5" text-anchor="middle" class="s">read the panels together: a curve on its own cannot tell learning from gaming</text></g></svg><figcaption>four questions, four panels: every metric on the dashboard answers one of them</figcaption></figure>
+<p>The top-left panel is the one everybody watches. It is also the one the policy can influence, which is the point of the opening section. The DAPO authors put it bluntly: the final reward on the training set often shows little correlation with accuracy on the validation set.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The other three panels say why a number moved. Exploration is the policy's capacity to find something new: when entropy and the share of mixed groups run out, the reward curve flattens some time later (<a href="13-dead-groups-entropy.html">post 13</a>). The step panel says whether each update stayed inside the trust region that PPO and GRPO assume (<a href="05-trust-regions.html">post 05</a>). The data panel says whether the batch really came from the policy being trained (<a href="27-stale-samples.html">post 27</a>, <a href="26-engineering.html">post 26</a>). The last panel did not exist in early dashboards. Two of the collapses in the table further down, the mismatch and the off-policy feedback loop, are signalled there.</p>
+
+<h2>Where each number comes from</h2>
+<p>None of these metrics needs extra computation. Every one of them falls out of tensors that a step of GRPO or PPO already holds.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 396" role="img" aria-label="Seven quantities stored with each batch on the left, each feeding one logged metric on the right: tokens and mask give lengths; engine log-probabilities give the mismatch; the trainer pass before the step gives entropy; log-probabilities after each pass give the clip fraction; the reference gives KL; rewards give reward and dead groups; the gradient gives its norm."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="30" width="220" height="44" rx="8"/><rect class="b sage " x="450" y="30" width="250" height="44" rx="8"/><path class="a" d="M244 52 L445 52" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="82" width="220" height="44" rx="8"/><rect class="b madder " x="450" y="82" width="250" height="44" rx="8"/><path class="a" d="M244 104 L445 104" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="134" width="220" height="44" rx="8"/><rect class="b indigo " x="450" y="134" width="250" height="44" rx="8"/><path class="a" d="M244 156 L445 156" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="186" width="220" height="44" rx="8"/><rect class="b indigo " x="450" y="186" width="250" height="44" rx="8"/><path class="a" d="M244 208 L445 208" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="238" width="220" height="44" rx="8"/><rect class="b indigo " x="450" y="238" width="250" height="44" rx="8"/><path class="a" d="M244 260 L445 260" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="290" width="220" height="44" rx="8"/><rect class="b sage " x="450" y="290" width="250" height="44" rx="8"/><path class="a" d="M244 312 L445 312" marker-end="url(#dg-arrow)"/><rect class="b paper " x="20" y="342" width="220" height="44" rx="8"/><rect class="b ochre " x="450" y="342" width="250" height="44" rx="8"/><path class="a" d="M244 364 L445 364" marker-end="url(#dg-arrow)"/></g><g><text x="130" y="22.5" text-anchor="middle" class="s">stored with every batch</text><text x="585" y="22.5" text-anchor="middle" class="s">logged every step</text><text x="130.0" y="48.5" text-anchor="middle">tokens y, mask m</text><text x="130.0" y="67.5" text-anchor="middle" class="s">which tokens count</text><text x="575.0" y="48.5" text-anchor="middle">length</text><text x="575.0" y="67.5" text-anchor="middle" class="s">correct vs wrong, share at the limit</text><text x="130.0" y="100.5" text-anchor="middle">log μ</text><text x="130.0" y="119.5" text-anchor="middle" class="s">engine, at sampling</text><text x="575.0" y="100.5" text-anchor="middle">mismatch</text><text x="575.0" y="119.5" text-anchor="middle" class="s">mean and max |log πold − log μ|</text><text x="130.0" y="152.5" text-anchor="middle">log πold</text><text x="130.0" y="171.5" text-anchor="middle" class="s">trainer, before the step</text><text x="575.0" y="152.5" text-anchor="middle">entropy H</text><text x="575.0" y="171.5" text-anchor="middle" class="s">from the same pass: −Σ p log p</text><text x="130.0" y="204.5" text-anchor="middle">log πθ</text><text x="130.0" y="223.5" text-anchor="middle" class="s">after each pass</text><text x="575.0" y="204.5" text-anchor="middle">clip fraction, max ratio</text><text x="575.0" y="223.5" text-anchor="middle" class="s">ρ = πθ / πold outside 1 ± ε</text><text x="130.0" y="256.5" text-anchor="middle">log πref</text><text x="130.0" y="275.5" text-anchor="middle" class="s">frozen copy</text><text x="575.0" y="256.5" text-anchor="middle">KL to the reference</text><text x="575.0" y="275.5" text-anchor="middle" class="s">k3 on sampled tokens: mean and max</text><text x="130.0" y="308.5" text-anchor="middle">R and group ids</text><text x="130.0" y="327.5" text-anchor="middle" class="s">one reward per response</text><text x="575.0" y="308.5" text-anchor="middle">reward, dead groups</text><text x="575.0" y="327.5" text-anchor="middle" class="s">also split by data source</text><text x="130.0" y="360.5" text-anchor="middle">gradient</text><text x="130.0" y="379.5" text-anchor="middle" class="s">of the loss</text><text x="575.0" y="360.5" text-anchor="middle">gradient norm</text><text x="575.0" y="379.5" text-anchor="middle" class="s">measured before clipping</text><text x="345" y="126.5" text-anchor="middle" class="s">needs log πold too</text></g></svg><figcaption>where each logged number comes from: all of them are computed from tensors the step already holds</figcaption></figure>
+<div class="tablewrap"><table>
+<thead><tr><th>Metric</th><th>How to compute it</th><th>Read it as</th></tr></thead>
+<tbody>
+<tr><td>Token entropy</td><td>\(H_t = -\sum_v \pi(v \mid s_t) \log \pi(v \mid s_t)\), averaged over the tokens with \(m_t = 1\)</td><td>How much choice is left. Alarm on both a slide toward zero and a sharp rise</td></tr>
+<tr><td>KL to the reference</td><td>\(k_3 = e^{d} - 1 - d\) with \(d = \log \pi_\text{ref} - \log \pi_\theta\), per sampled token (<a href="05-trust-regions.html">post 05</a>)</td><td>How far the policy has travelled in total. Log the mean and the maximum</td></tr>
+<tr><td>Clip fraction</td><td>Share of tokens with \(|\rho_t - 1| &gt; \epsilon\) on the last pass over the batch</td><td>How hard each step pushes</td></tr>
+<tr><td>Gradient norm</td><td>\(\lVert \nabla_\theta L \rVert\) before gradient clipping</td><td>Spikes mean instability. A slow fall can mean dead groups, not convergence</td></tr>
+<tr><td>Mismatch</td><td>Mean and max of \(|\log \pi_\text{old} - \log \mu|\) over sampled tokens, before the first update</td><td>Should be flat. A jump means the engine or trainer changed</td></tr>
+<tr><td>Dead-group share</td><td>Share of groups whose rewards are all equal</td><td>Share of the batch that teaches nothing</td></tr>
+<tr><td>Length</td><td>Mean tokens per response, separately for correct and wrong ones; share that hit the limit</td><td>Truncation turns into reward noise (<a href="14-length-bias.html">post 14</a>)</td></tr>
+</tbody></table></div>
+<p>Two habits make the table work. Log a maximum or a high percentile beside every mean, because the quantities in the middle column are heavy-tailed: one token can carry most of a batch's KL, as the code below shows. And compute every metric on the tokens the loss actually uses, with the mask \(m_t\). Averaging over padding or prompt tokens hides changes in the part you care about.</p>
+<h2>Practise on four runs</h2>
+<p>Each run below shows training reward, held-out score, entropy and response length over 100 steps. One is healthy. Three have a different disease from earlier posts. Decide which is which before revealing.</p>
+
+<div data-widget="dashboard"></div>
+
+<h2>From symptom to cause</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>You see</th><th>Likely cause</th><th>First thing to try</th><th>Post</th></tr></thead>
+<tbody>
+<tr><td>Reward up, held-out down</td><td>Reward hacking</td><td>Read the top-scoring rollouts; harden the verifier</td><td><a href="20-reward-hacking.html">20</a></td></tr>
+<tr><td>Entropy near zero, everything flat</td><td>Entropy collapse</td><td>Raise the upper clip; restart from an earlier checkpoint</td><td><a href="13-dead-groups-entropy.html">13</a></td></tr>
+<tr><td>Length climbing, gains stalling</td><td>Length bias in the loss or reward</td><td>Remove per-response length normalisation</td><td><a href="14-length-bias.html">14</a></td></tr>
+<tr><td>Reward flat from the start</td><td>Tasks outside the learning band</td><td>Check base pass rates; add easier tasks</td><td><a href="24-curriculum.html">24</a></td></tr>
+<tr><td>Reward noisy, sudden collapses</td><td>Steps too large or samples too stale</td><td>Lower the learning rate; bound staleness</td><td><a href="05-trust-regions.html">05</a>, <a href="26-engineering.html">26</a></td></tr>
+<tr><td>In-domain up, other benchmarks down</td><td>Narrowing from dense shaping or too much data</td><td>Sparser reward; fewer, more varied tasks</td><td><a href="19-reward-ladder.html">19</a></td></tr>
+</tbody></table></div>
+
+<div class="note example"><b>Worked example: reading one step</b>
+<p>At step 60 a run logs: training reward 0.81 (was 0.45 at step 50), held-out score 0.22 (was 0.38), mean length 480 tokens (was 1,050), entropy 1.1 (was 1.7).</p>
+<p>Reward nearly doubled in ten steps while the independent check fell by 40%. Real capability does not arrive that fast or leave the held-out score behind. Responses also got much shorter, which suggests the policy found a way to score without doing the work.</p>
+<p>Diagnosis: an exploit. Stop, pull the twenty highest-reward rollouts from step 60, and read them.</p></div>
+
+<h2>Signals that move before a collapse</h2>
+<p>A <strong>collapse</strong> is a run whose reward and held-out score fall sharply and do not recover, often after a stretch that looked healthy. Several groups took collapses apart in 2025 and 2026 to find what moved first. Their answers differ, and that is the lesson: there is more than one way to collapse, and each has its own early signal.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Failure</th><th>What moves first</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Exploration runs out</td><td>Entropy falls steeply early in training, and performance saturates with it</td><td>Cui et al.<sup class="cite">[<a href="#ref-4">4</a>]</sup></td></tr>
+<tr><td>Instability in RLVR</td><td>Entropy rises sharply. A first-order estimate of the entropy change, computed from the policy gradient, tracks it before the collapse</td><td>YSS et al.<sup class="cite">[<a href="#ref-5">5</a>]</sup></td></tr>
+<tr><td>Lazy likelihood displacement, in search agents</td><td>The likelihood of correct and incorrect answers stagnates or falls; low-confidence answers then inflate the gradients</td><td>Deng et al.<sup class="cite">[<a href="#ref-6">6</a>]</sup></td></tr>
+<tr><td>Training-inference mismatch</td><td>Token-level disagreement between engine and trainer; small disagreements alone can collapse a run</td><td>Zhong et al.<sup class="cite">[<a href="#ref-7">7</a>]</sup></td></tr>
+<tr><td>Off-policy feedback loop</td><td>The ESS of the lag ratio falls below one half at the step where importance weighting stops working</td><td>Li et al.<sup class="cite">[<a href="#ref-8">8</a>]</sup></td></tr>
+<tr><td>Template collapse, in agents</td><td>Nothing in entropy. Responses stop depending on the input, which a mutual-information proxy detects</td><td>RAGEN-2<sup class="cite">[<a href="#ref-9">9</a>]</sup></td></tr>
+</tbody></table></div>
+<p>Three practical rules follow. Give entropy two alarms, one for a slide and one for a climb. The DAPO authors also asked for entropy to stay within an appropriate range, neither too low nor too high.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Log the mean log-probability of the correct responses under the current policy: if it falls while reward rises, that is the start of the spiral Deng and colleagues describe. And put the mismatch and the ESS of the importance weights on the dashboard, split by sample age if the loop is asynchronous (<a href="27-stale-samples.html">post 27</a>). Li and colleagues found a collapse that per-token corrections did not prevent and that a KL measured on the sampler's prefixes did not detect.<sup class="cite">[<a href="#ref-8">8</a>]</sup></p>
+
+<h2>Log the split, not the mean</h2>
+<p>A batch is a mixture: easy and hard tasks, maths and code, fresh and stale samples, correct and wrong answers. A mean over the mixture can stay flat while its parts move in opposite directions.</p>
+<div class="note example"><b>Worked example, toy numbers: a flat average</b>
+<p>A run trains on maths (70% of each batch) and code (30%). Over 200 steps, entropy on maths falls from 0.9 to 0.5. Entropy on code climbs from 0.4 to 1.4.</p>
+<p>The mean was \(0.7 \times 0.9 + 0.3 \times 0.4 = 0.63 + 0.12 = 0.75\). It becomes \(0.7 \times 0.5 + 0.3 \times 1.4 = 0.35 + 0.42 = 0.77\).</p>
+<p>The dashboard shows a flat line at 0.75 to 0.77. Underneath, one source is losing its exploration and the other is heading for the instability in the table above.</p></div>
+<p>So split the panels by data source, by correct and wrong, and in an asynchronous loop by the number of versions a sample is old. Group the held-out score the same way. Keep a fixed set of prompts whose rollouts you read every few hundred steps. RAGEN-2's template collapse, for one, shows up when you read the answers to five different prompts side by side and find the same template filled in each time.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+
+<h2>In code</h2>
+<p>The script runs four GRPO steps on SmolLM2-135M with four arithmetic tasks and eight samples each, with a toy reward of 1 when the right number appears in the answer. Each step takes two passes over its batch, as PPO does, and prints one dashboard row computed from the tensors the step already holds: reward, dead-group share, masked entropy, KL to the frozen reference with its largest per-token term, clip fraction, gradient norm, and lengths. Steps 1 and 2 use a learning rate of \(3 \times 10^{-6}\). At step 3 it is raised tenfold, a typical configuration mistake.</p>
+<pre class="code"><code><span class="c"># One dashboard row per GRPO step, computed from the tensors the step already has.</span>
+<span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+policy = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+ref = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+opt = torch.optim.Adam(policy.parameters(), lr=3e-6)
+G, T, eps = 8, 16, 0.2
+tasks = [(<span class="s">"7 + 5"</span>, 12), (<span class="s">"9 + 6"</span>, 15), (<span class="s">"38 * 71"</span>, 2698), (<span class="s">"4 + 4"</span>, 8)]
+ans = [a <span class="k">for</span> _, a <span class="k">in</span> tasks <span class="k">for</span> _ <span class="k">in</span> range(G)]
+tok.padding_side = <span class="s">"left"</span>
+msgs = [[{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">f"</span><span class="s">What is </span>{q}<span class="s">? Reply with the number only.</span><span class="s">"</span>}]
+        <span class="k">for</span> q, _ <span class="k">in</span> tasks]
+chats = tok.apply_chat_template(msgs, tokenize=<span class="k">False</span>, add_generation_prompt=<span class="k">True</span>)
+b = tok(chats, return_tensors=<span class="s">"pt"</span>, padding=<span class="k">True</span>)
+x, am = b.input_ids.repeat_interleave(G, 0), b.attention_mask.repeat_interleave(G, 0)
+P = x.shape[1]
+
+<span class="k">def</span> scores(model, seq, mask):                  <span class="c"># log pi of sampled tokens, entropy</span>
+    lp = model(seq, attention_mask=mask).logits[:, P - 1:-1].log_softmax(-1)
+    <span class="k">return</span> lp.gather(-1, seq[:, P:, <span class="k">None</span>])[..., 0], -(lp.exp() * lp).sum(-1)
+
+<span class="k">for</span> step <span class="k">in</span> range(1, 5):
+    <span class="k">if</span> step == 3:                              <span class="c"># the mistake: 10x the learning rate</span>
+        opt.param_groups[0][<span class="s">"lr"</span>] = 3e-5
+    <span class="k">with</span> torch.no_grad():
+        seq = policy.generate(x, attention_mask=am, do_sample=<span class="k">True</span>, top_k=0,
+                              max_new_tokens=T, pad_token_id=tok.pad_token_id)
+    y = seq[:, P:]
+    eos = (y == tok.eos_token_id).long()
+    m = (eos.cumsum(1) - eos) == 0             <span class="c"># tokens up to the first &lt;|im_end|&gt;</span>
+    mask = torch.cat([am, torch.ones_like(y)], 1)
+    text = tok.batch_decode(y, skip_special_tokens=<span class="k">True</span>)
+    hit = [bool(re.search(<span class="s">rf"</span><span class="s">\b</span>{a}<span class="s">\b</span><span class="s">"</span>, t)) <span class="k">for</span> t, a <span class="k">in</span> zip(text, ans)]  <span class="c"># toy reward</span>
+    R = torch.tensor(hit).float().view(-1, G)
+    A = ((R - R.mean(1, keepdim=<span class="k">True</span>)) / (R.std(1, keepdim=<span class="k">True</span>) + 1e-4)).view(-1, 1)
+    <span class="k">with</span> torch.no_grad():
+        old, H = scores(policy, seq, mask)
+        lref, _ = scores(ref, seq, mask)
+    <span class="k">for</span> epoch <span class="k">in</span> range(2):                     <span class="c"># two passes over the batch, as PPO does</span>
+        new, _ = scores(policy, seq, mask)
+        rho = (new - old).exp()
+        L = -(torch.min(rho * A, rho.clamp(1 - eps, 1 + eps) * A) * m).sum() / m.sum()
+        opt.zero_grad(); L.backward()
+        gnorm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)  <span class="c"># pre-clip</span>
+        opt.step()
+    d = lref - new.detach()                    <span class="c"># k3 estimate of KL(pi || ref), per token</span>
+    k3 = (d.exp() - 1 - d) * m
+    clip = (((rho - 1).abs() &gt; eps) &amp; m).sum() / m.sum()
+    n = m.sum(1).float().view(-1, G)           <span class="c"># response lengths in tokens</span>
+    dead, ent = (R.std(1) == 0).float().mean(), (H * m).sum() / m.sum()
+    print(<span class="s">f"</span><span class="s">step </span>{step}<span class="s">: reward </span>{R.mean():<span class="s">.2f</span>}<span class="s">  dead </span>{dead:<span class="s">.2f</span>}<span class="s">  entropy </span>{ent:<span class="s">.2f</span>}<span class="s">"</span>
+          <span class="s">f"</span><span class="s">  clip </span>{clip:<span class="s">.3f</span>}<span class="s">  |g| </span>{gnorm:<span class="s">.2f</span>}<span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">        KL </span>{k3.sum() / m.sum():<span class="s">.4f</span>}<span class="s"> (max </span>{k3.max():<span class="s">.2f</span>}<span class="s">)  length: correct</span><span class="s">"</span>
+          <span class="s">f"</span><span class="s"> </span>{n[R == 1].mean():<span class="s">.1f</span>}<span class="s">, wrong </span>{n[R == 0].mean():<span class="s">.1f</span>}<span class="s">,</span><span class="s">"</span>
+          <span class="s">f"</span><span class="s"> at limit </span>{(n == T).float().mean():<span class="s">.2f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>step 1: reward 0.34  dead 0.25  entropy 1.72  clip 0.021  |g| 2.19
+        KL 0.0071 (max 1.94)  length: correct 11.0, wrong 14.9, at limit 0.59
+step 2: reward 0.41  dead 0.25  entropy 1.35  clip 0.005  |g| 2.39
+        KL 0.0086 (max 0.48)  length: correct 12.2, wrong 14.9, at limit 0.59
+step 3: reward 0.44  dead 0.25  entropy 1.36  clip 0.309  |g| 1.79
+        KL 0.7379 (max 135.46)  length: correct 11.4, wrong 14.0, at limit 0.50
+step 4: reward 0.72  dead 0.75  entropy 0.64  clip 0.061  |g| 0.52
+        KL 0.3265 (max 87.19)  length: correct 11.0, wrong 15.2, at limit 0.31</code></pre>
+<p>Read steps 3 and 4 as the dashboard would. The clip fraction jumps from 0.005 to 0.309: almost a third of the tokens left the trust region in one step. The mean KL to the reference grows about 86-fold, from 0.0086 to 0.7379, and one token alone contributes a term of 135. On step 4 entropy has halved, from 1.36 to 0.64, three of the four groups are dead, and the gradient norm has fallen to 0.52. That fall is not convergence. It is the dead groups, which contribute no gradient.</p>
+<p>The reward panel tells a different story: 0.44, then 0.72, the best step of the run. Read alone, it would say the larger learning rate worked. Read with the other panels, the step was too large, the policy has sharpened onto what it already did, and the groups that could teach have stopped teaching. Note also step 1: a mean KL of 0.0071 with a largest term of 1.94. The mean hides the tail even when nothing is wrong.</p>
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Entropy fails in both directions.</strong> A 2025 study found entropy falling sharply early in training across many runs without an entropy intervention, with performance traded for entropy along a fitted curve \(R = -a e^{H} + b\). The curve predicts the ceiling: the score at \(H = 0\).<sup class="cite">[<a href="#ref-4">4</a>]</sup> A late-2026 study found the opposite signature in unstable runs: collapse came with a sharp increase in entropy, and existing stabilisers worked to the degree that they controlled an estimate of that increase.<sup class="cite">[<a href="#ref-5">5</a>]</sup> They describe different failures, exhaustion and instability, and a dashboard needs both alarms. Entrocraft goes a step further and treats entropy as a set point. It steers the entropy curve to a chosen schedule and found that linear annealing from high to slightly lower worked best.<sup class="cite">[<a href="#ref-10">10</a>]</sup> Clipping itself moves entropy, so check the clip settings before blaming the data (<a href="13-dead-groups-entropy.html">post 13</a>).<sup class="cite">[<a href="#ref-11">11</a>]</sup></p>
+<p><strong>Entropy is not enough.</strong> RAGEN-2 showed agents whose entropy stayed stable while their reasoning became a fixed template that ignored the input. A mutual-information proxy, which asks whether responses can be told apart by their prompt, correlated with final performance much more strongly than entropy did.<sup class="cite">[<a href="#ref-9">9</a>]</sup> Its fix uses reward variance within groups as a cheap proxy for signal, the same quantity the dead-group share measures from the other side.</p>
+<p><strong>The data panel earned its place.</strong> In 2026 the mismatch between engine and trainer moved from a footnote to a known cause of collapse.<sup class="cite">[<a href="#ref-7">7</a>]</sup> For asynchronous loops the ESS of the importance weights is now used both as a monitor and as a control, scaling the learning rate down as it falls.<sup class="cite">[<a href="#ref-12">12</a>]</sup> A falling ESS is the most direct warning that stale samples are steering the update.</p>
+<p><strong>Collapse has phases.</strong> In search agents trained with GRPO, collapse followed a consistent course: early stagnation of response likelihoods, a steady decay, and an accelerating collapse with exploding gradients.<sup class="cite">[<a href="#ref-6">6</a>]</sup> The first phase is visible in the log-probabilities of correct answers long before the reward turns down. That is the kind of leading signal a dashboard is for.</p>
+<div class="note insight"><b>Insight</b>
+<p>The single most valuable habit is also the least technical one: read samples. Every failure in this post is obvious in the text of the rollouts a few hundred steps before it is obvious in any curve. Curves tell you when to look. Samples tell you what happened.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Training reward alone cannot distinguish learning from gaming.</li>
+<li>Held-out evaluation, entropy, length and dead-group share together localise most problems.</li>
+<li>When a curve looks too good, read the rollouts before celebrating.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>Training reward is rising and the held-out score is falling. What is the first suspect, and the first thing to do?</span></summary><div class="ans"><p>Reward hacking. Read the highest-reward rollouts, then harden the verifier.</p></div></details><details><summary><span>The mean length of incorrect answers climbs while correct answers stay the same length. What is the likely cause?</span></summary><div class="ans"><p>Length bias in the loss. Remove the per-response length normalisation.</p></div></details><details><summary><span>Why can the reward curve alone not separate learning from gaming?</span></summary><div class="ans"><p>It is drawn with the same measure that may be compromised. You need a signal the policy was not optimised against.</p></div></details><details><summary><span>Over two steps the training reward rises from 0.44 to 0.72, the clip fraction jumps from 0.005 to 0.31, entropy halves and the gradient norm falls from 2.4 to 0.5. Was this a good step?</span></summary><div class="ans"><p>No. The clip fraction says almost a third of the tokens left the trust region in one update, so the step was far too large. The halved entropy and the dead groups say the policy sharpened onto what it already did. The falling gradient norm is the dead groups contributing nothing, not convergence. The reward rose because the policy became more consistent on tasks it could already solve. Lower the learning rate and go back to the checkpoint before the jump.</p></div></details><details><summary><span>A batch is 70% maths and 30% code. Mean entropy reads 0.75 at step 0 and 0.77 at step 200. Maths entropy went from 0.9 to 0.5. What happened to code, and what should be logged instead?</span></summary><div class="ans"><p>Solve \(0.7 \times 0.5 + 0.3\,h = 0.77\): \(h = (0.77 - 0.35)/0.3 = 1.4\), up from \(h_0 = (0.75 - 0.63)/0.3 = 0.4\). Code entropy more than tripled while maths entropy nearly halved, and the mean hid both. Log entropy per data source, and keep separate alarms for a fall and for a rise.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. (2025). <a href="https://arxiv.org/abs/2503.14476">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. arXiv:2503.14476.</li><li id="ref-2">Shengyi Huang, Rousslan Fernand Julien Dossa, Antonin Raffin, Anssi Kanervisto and Weixun Wang (2022). <a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">The 37 Implementation Details of Proximal Policy Optimization</a>. ICLR Blog Track, 25 March 2022.</li><li id="ref-3">Zichen Liu, Changyu Chen, Wenjun Li, et al. (2025). <a href="https://arxiv.org/abs/2503.20783">Understanding R1-Zero-Like Training: A Critical Perspective</a>. arXiv:2503.20783.</li><li id="ref-4">Ganqu Cui, Yuchen Zhang, Jiacheng Chen, et al. (2025). <a href="https://arxiv.org/abs/2505.22617">The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models</a>. arXiv:2505.22617.</li><li id="ref-5">Prasanth YSS, Zhichen Ren, Guangwei Yu and Satya Krishna Gorti (2026). <a href="https://arxiv.org/abs/2611.36306">Diagnosing and Stabilizing RLVR Training through Entropy Dynamics</a>. arXiv:2611.36306.</li><li id="ref-6">Wenlong Deng, Yushu Li, Boying Gong, Yi Ren, Christos Thrampoulidis and Xiaoxiao Li (2025). <a href="https://arxiv.org/abs/2512.04220">On Group Relative Policy Optimization Collapse in Agent Search: The Lazy Likelihood-Displacement</a>. arXiv:2512.04220.</li><li id="ref-7">Tianle Zhong, Neiwen Ling, Yifan Pi, et al. (2026). <a href="https://arxiv.org/abs/2605.14220">Diagnosing Training Inference Mismatch in LLM Reinforcement Learning via a Zero-Mismatch Reference</a>. arXiv:2605.14220.</li><li id="ref-8">Yu Li, Yufa Zhou and Tian Lan (2026). <a href="https://arxiv.org/abs/2610.40945">On the Origin and Evolution of Training-Inference Mismatch in LLM Reinforcement Learning</a>. arXiv:2610.40945.</li><li id="ref-9">Zihan Wang, Chi Gui, Xing Jin, et al. (2026). <a href="https://arxiv.org/abs/2604.06268">RAGEN-2: Reasoning Collapse in Agentic RL</a>. arXiv:2604.06268.</li><li id="ref-10">Bolian Li, Yifan Wang, Yi Ding, Anamika Lochab, Ananth Grama and Ruqi Zhang (2026). <a href="https://arxiv.org/abs/2604.26326">Addressing Performance Saturation for LLM RL via Precise Entropy Curve Control</a>. arXiv:2604.26326.</li><li id="ref-11">Jaesung R. Park, Junsu Kim, Gyeongman Kim, et al. (2025). <a href="https://arxiv.org/abs/2509.26114">Clip-Low Increases Entropy and Clip-High Decreases Entropy in Reinforcement Learning of Large Language Models</a>. arXiv:2509.26114.</li><li id="ref-12">Luke J. Huang, Zhuoyang Zhang, Qinghao Hu, Shang Yang and Song Han (2026). <a href="https://arxiv.org/abs/2602.17616">Stable Asynchrony: Variance-Controlled Off-Policy RL for LLMs</a>. arXiv:2602.17616.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="27-stale-samples.html"><small>&larr; Previous</small>Reusing rollouts</a><a class="next" href="29-evaluation.html"><small>Next &rarr;</small>Evaluating after RL</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

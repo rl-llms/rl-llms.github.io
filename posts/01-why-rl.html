@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why RL comes after pretraining | Field notes on RL for LLMs</title>
+<meta name="description" content="Imitation copies its examples. Optimisation can pass them. That one difference explains where RL sits in the pipeline.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 1 &middot; Foundations</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html" class="here" aria-current="page"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 1 &middot; Post 1 of 30</div><h1>Why RL comes after pretraining</h1><p class="lede">Imitation copies its examples. Optimisation can pass them. That one difference explains where RL sits in the pipeline.</p><div class="meta"><span>10 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="01-why-rl" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="One robot copies from a book while another climbs toward a flag"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="110" cy="170" rx="85" ry="60" transform="rotate(0 110 170)"/><ellipse class="wash w-ochre" cx="360" cy="140" rx="95" ry="75" transform="rotate(12 360 140)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(80 236) rotate(0) scale(1)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -30 L-22 -24 L-12 -20 M14 -30 L22 -24 L12 -20"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M112 206 L150 198 L188 206 L188 232 L150 224 L112 232 Z M150 198 L150 224"/><path class="ink thin" d="M120 212 l22 -4 M120 220 l22 -4 M158 208 l22 4 M158 216 l22 4"/><path class="ink thin" d="M240 60 L240 232"/><path class="ink" d="M280 236 Q370.0 96 460 236"/><path class="ink" d="M372 100 L372 64 L394 71 L372 79"/><g transform="translate(330 150) rotate(0) scale(0.8)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-24 -22 M14 -34 L34 -52"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M300 190 L322 168 M313.5 171.0 L322 168 L319.0 176.5"/></g></svg></div><figcaption>copying has a ceiling; climbing does not</figcaption></figure><h2>Two ways to learn a skill</h2>
+<p>Suppose you want to get good at chess. One way is to study a stack of games played by a decent club player and learn to make the moves she would make. The other way is to play thousands of games yourself with a referee who tells you, at the end of each, whether you won.</p>
+<p>The first method is <strong>imitation</strong>. It is fast and safe, and it has a ceiling: you end up about as good as the club player, mistakes included. The second is <strong>optimisation</strong>. It is slow and wasteful, and it has no ceiling short of the referee's ability to judge. You can end up beating the person whose games you started from.</p>
+<p>Language models are trained both ways, in that order.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Pretraining and supervised fine-tuning (SFT) are imitation. Reinforcement learning is optimisation. This series is about the second one.</p>
+
+<h2>The two objectives, side by side</h2>
+<p>SFT has a dataset of prompts \(x\) and reference answers \(y^\ast\), and it raises the probability the model \(\pi_\theta\) gives to the reference:</p>
+<div class="eq">$$\max_\theta \; \mathbb{E}_{(x,\,y^\ast)\sim\mathcal{D}}\big[\log \pi_\theta(y^\ast \mid x)\big]$$</div>
+<p>RL has prompts and a scoring function \(R\). It samples the model's own answer \(y\) and raises the expected score:</p>
+<div class="eq">$$\max_\theta \; \mathbb{E}_{x\sim\mathcal{D},\; y\sim\pi_\theta(\cdot\mid x)}\big[R(x, y)\big]$$</div>
+<p>Look at where \(y\) comes from. In SFT it comes from the dataset. In RL it comes from the model. Everything that makes RL powerful and everything that makes it difficult follows from that one substitution.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 318" role="img" aria-label="Two rows. In supervised fine-tuning a dataset supplies the answer and the model is moved towards it. In reinforcement learning the model writes the answer, a scorer marks it, and the updated model writes the next batch."><g filter="url(#pw-ink)"><rect class="b dash" x="10" y="10" width="700" height="118" rx="12"/><rect class="b paper " x="26" y="46" width="150" height="60" rx="8"/><rect class="b indigo " x="202" y="46" width="150" height="60" rx="8"/><rect class="b  " x="378" y="46" width="150" height="60" rx="8"/><rect class="b sage " x="554" y="46" width="140" height="60" rx="8"/><path class="a" d="M176 76 L202 76" marker-end="url(#dg-arrow)"/><path class="a" d="M352 76 L378 76" marker-end="url(#dg-arrow)"/><path class="a" d="M528 76 L554 76" marker-end="url(#dg-arrow)"/><rect class="b dash" x="10" y="146" width="700" height="162" rx="12"/><rect class="b paper " x="26" y="182" width="150" height="60" rx="8"/><rect class="b indigo " x="202" y="182" width="150" height="60" rx="8"/><rect class="b ochre " x="378" y="182" width="150" height="60" rx="8"/><rect class="b sage " x="554" y="182" width="140" height="60" rx="8"/><path class="a" d="M176 212 L202 212" marker-end="url(#dg-arrow)"/><path class="a" d="M352 212 L378 212" marker-end="url(#dg-arrow)"/><path class="a" d="M528 212 L554 212" marker-end="url(#dg-arrow)"/><path class="a dash" d="M624 242 L624 280 L277 280 L277 242" marker-end="url(#dg-arrow)"/></g><g><text x="22" y="30.5" text-anchor="start" class="s">supervised fine-tuning: the answer comes from the dataset</text><text x="101.0" y="72.5" text-anchor="middle">dataset</text><text x="101.0" y="91.5" text-anchor="middle" class="s">prompt x, reference y*</text><text x="277.0" y="72.5" text-anchor="middle">model πθ</text><text x="277.0" y="91.5" text-anchor="middle" class="s">reads y*, predicts it</text><text x="453.0" y="72.5" text-anchor="middle">cross-entropy</text><text x="453.0" y="91.5" text-anchor="middle" class="s">−log πθ(y* | x)</text><text x="624.0" y="72.5" text-anchor="middle">update θ</text><text x="624.0" y="91.5" text-anchor="middle" class="s">towards the reference</text><text x="22" y="166.5" text-anchor="start" class="s">reinforcement learning: the answer comes from the model</text><text x="101.0" y="208.5" text-anchor="middle">prompts</text><text x="101.0" y="227.5" text-anchor="middle" class="s">x only, no answers</text><text x="277.0" y="208.5" text-anchor="middle">model πθ</text><text x="277.0" y="227.5" text-anchor="middle" class="s">writes its own y</text><text x="453.0" y="208.5" text-anchor="middle">scorer R(x, y)</text><text x="453.0" y="227.5" text-anchor="middle" class="s">test, checker or judge</text><text x="624.0" y="208.5" text-anchor="middle">update θ</text><text x="624.0" y="227.5" text-anchor="middle" class="s">towards high scores</text><text x="450" y="298.5" text-anchor="middle" class="s">the next batch of answers is written by the updated model</text></g></svg><figcaption>the same model and the same log-probability, fed from two different places</figcaption></figure>
+
+<div class="note example"><b>Worked example</b>
+<p>You have 1,000 maths problems solved by a contractor who gets 60% of them right. You cannot tell which 60%.</p>
+<p><strong>SFT</strong> on those solutions teaches the model to reproduce the contractor: right about 60% of the time, and wrong in the contractor's characteristic ways.</p>
+<p><strong>RL</strong> needs something different: the 1,000 final answers from an answer key. With those, each sampled solution can be marked right or wrong. The model is pushed toward whatever reasoning gets marked right, whether or not the contractor ever wrote it down.</p>
+<p>The answer key is cheaper to produce than expert solutions, and it supports a higher ceiling. That trade is the economic case for RL.</p></div>
+
+<div data-widget="imitate"></div>
+
+<h2>Why copying has a ceiling</h2>
+<p>The SFT objective is <strong>maximum likelihood</strong>: choose the weights that make the dataset's answers as probable as possible. For one prompt, the best any model can do under that objective is to reproduce the dataset's own mix of answers. Write \(p_\mathcal{D}(y \mid x)\) for the share of each answer in the data. Then the SFT objective splits into a constant and a distance:</p>
+<div class="eq">$$\mathbb{E}_{y^\ast \sim p_\mathcal{D}}\big[\log \pi_\theta(y^\ast \mid x)\big] \;=\; -H(p_\mathcal{D}) \;-\; \mathrm{KL}\big(p_\mathcal{D} \,\|\, \pi_\theta\big)$$</div>
+<p>Here \(H\) is the entropy of the data, which the model cannot change, and \(\mathrm{KL}\) is the KL divergence, a distance between two distributions that is zero only when they are equal (<a href="05-trust-regions.html">post 05</a>). So SFT is at its optimum when \(\pi_\theta = p_\mathcal{D}\). The demonstrator's errors are part of \(p_\mathcal{D}\), and the optimum includes them.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>One prompt. In the dataset, 60% of the answers are <code>4</code> (right) and 40% are <code>5</code> (wrong). The model puts probability \(p\) on <code>4</code> and \(1 - p\) on <code>5</code>.</p>
+<p><strong>SFT objective:</strong> \(0.6 \ln p + 0.4 \ln(1 - p)\). At \(p = 0.6\) it is \(-0.673\). At \(p = 0.9\) it is \(0.6 \times (-0.105) + 0.4 \times (-2.303) = -0.984\). The objective is lower for the model that is right more often. Its maximum is exactly at \(p = 0.6\).</p>
+<p><strong>RL objective</strong> with reward 1 for <code>4</code> and 0 for <code>5</code>: the expected reward is \(p\). At \(p = 0.6\) it is 0.6, at \(p = 0.9\) it is 0.9, and the maximum is at \(p = 1\).</p>
+<p>Same prompt, same model, two different best answers to "what should \(p\) be". SFT penalises the model for being more accurate than its data. RL does not know the data exists.</p></div>
+<h2>Three situations where imitation runs out</h2>
+<ul>
+<li><strong>Nobody has written the demonstrations.</strong> There is no corpus of ten million expert chains of thought for hard problems. There are plenty of problems with checkable answers.</li>
+<li><strong>The goal is an outcome, not a string.</strong> "The tests pass" and "the user preferred this reply" are properties of results. Many token sequences satisfy them, and SFT can only reward the one in the dataset.</li>
+<li><strong>The model must recover from its own mistakes.</strong> SFT shows the model only states an expert visited. RL trains on the states the model itself reaches, including the bad ones it needs to climb out of.</li>
+</ul>
+
+<h2>Errors compound when the model writes its own input</h2>
+<p>The third situation deserves numbers. During SFT the model always continues a correct history, because the earlier tokens come from the dataset (<a href="00c-training.html">primer 3</a> calls this teacher forcing). At generation time it continues its own output. One poor token puts it in a state the dataset never showed, where its next prediction is worse, and so on. This gap between training and use is called <strong>exposure bias</strong>.</p>
+<p>The classic analysis is from imitation learning in robotics. Suppose a policy trained by copying makes a mistake with probability \(\epsilon\) at each step, measured on the states the expert visits. Over an episode of \(T\) steps you might expect \(T\epsilon\) mistakes. The guarantee is only \(T^2\epsilon\), and that bound is tight, because a mistake at step \(t\) can lead to states the policy never trained on and spoil every step after it.<sup class="cite">[<a href="#ref-2">2</a>]</sup> With \(\epsilon = 0.001\) and \(T = 100\), that is the difference between 0.1 expected mistakes and a worst case of 10. The remedy in that paper is to let the learner act and then collect corrections on the states it reached, which brings the number of mistakes back to linear in \(T\).</p>
+<p>Language generation has the same structure, with \(T\) in the hundreds or thousands. Ranzato and colleagues gave the problem its name for text in 2015. Their fix was to train a sequence model on its own samples, scored by the metric used at test time, with the REINFORCE estimator that <a href="03-policy-gradient.html">post 03</a> derives.<sup class="cite">[<a href="#ref-3">3</a>]</sup> That is the move RL makes in general. The training states are the ones the model reaches, so recovering from a bad start is something it practises.</p>
+
+<h2>Why RL comes last, not first</h2>
+<p>If optimisation has the higher ceiling, why not skip imitation? Because RL can only reinforce answers the model actually samples, and an untrained model samples noise.</p>
+<p>The code at the end of this post measures it on a small real model. For the prompt "What is 2 + 2?", the pretrained model gives the 8-token answer <code>2 + 2 = 4</code> a probability of 0.06. A model with random weights spreads its probability evenly over the vocabulary of 49,152 tokens, so the same 8 tokens would have probability \(49{,}152^{-8} \approx 3 \times 10^{-38}\). At 0.06 a correct answer turns up in most batches of 64 samples. At \(10^{-38}\) it never turns up, and a reward that is never paid teaches nothing.</p>
+<p>Games are the exception that shows the rule. AlphaZero started from random play and reached superhuman chess within 24 hours.<sup class="cite">[<a href="#ref-4">4</a>]</sup> It could, because the rules of chess list the legal moves in every position, act as a perfect simulator, and end every game with a result. Language offers tens of thousands of tokens at every step and no rulebook. The 2015 paper above made the same point about text: with a vocabulary of \(W\) words and sentences of \(T\) words the search space has size \(W^T\), so its method started from a model trained with cross-entropy and moved away from it slowly.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Pretraining is what shrinks the space to sensible text.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 292" role="img" aria-label="Three training stages in a row: pretraining, supervised fine-tuning and reinforcement learning. Each shows the data it needs above and what the model gains below. The first two are imitation, the third is optimisation."><g filter="url(#pw-ink)"><rect class="b dash" x="12" y="10" width="456" height="240" rx="12"/><rect class="b dash" x="486" y="10" width="222" height="240" rx="12"/><rect class="b paper " x="24" y="44" width="200" height="40" rx="8"/><path class="a" d="M124 84 L124 116" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="24" y="116" width="200" height="54" rx="8"/><path class="a" d="M124 170 L124 200" marker-end="url(#dg-arrow)"/><rect class="b paper " x="256" y="44" width="200" height="40" rx="8"/><path class="a" d="M356 84 L356 116" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="256" y="116" width="200" height="54" rx="8"/><path class="a" d="M356 170 L356 200" marker-end="url(#dg-arrow)"/><rect class="b paper " x="498" y="44" width="200" height="40" rx="8"/><path class="a" d="M598 84 L598 116" marker-end="url(#dg-arrow)"/><rect class="b madder " x="498" y="116" width="200" height="54" rx="8"/><path class="a" d="M598 170 L598 200" marker-end="url(#dg-arrow)"/><path class="a" d="M224 143 L256 143" marker-end="url(#dg-arrow)"/><path class="a" d="M456 143 L498 143" marker-end="url(#dg-arrow)"/></g><g><text x="24" y="30.5" text-anchor="start" class="s">imitation: cross-entropy on tokens someone else wrote</text><text x="498" y="30.5" text-anchor="start" class="s">optimisation: expected reward</text><text x="124.0" y="68.5" text-anchor="middle">a very large body of text</text><text x="124.0" y="147.5" text-anchor="middle">pretraining</text><text x="124" y="220.5" text-anchor="middle" class="s">language, facts,</text><text x="124" y="236.5" text-anchor="middle" class="s">patterns of reasoning</text><text x="356.0" y="68.5" text-anchor="middle">prompts with good responses</text><text x="356.0" y="147.5" text-anchor="middle">supervised fine-tuning</text><text x="356" y="220.5" text-anchor="middle" class="s">the chat format,</text><text x="356" y="236.5" text-anchor="middle" class="s">following instructions</text><text x="598.0" y="68.5" text-anchor="middle">prompts and a scorer</text><text x="598.0" y="147.5" text-anchor="middle">reinforcement learning</text><text x="598" y="220.5" text-anchor="middle" class="s">better outcomes,</text><text x="598" y="236.5" text-anchor="middle" class="s">past the examples</text><text x="360" y="276.5" text-anchor="middle" class="s">each stage starts from the weights of the one before</text></g></svg><figcaption>the order of training: two stages of imitation build the prior that optimisation then sharpens</figcaption></figure>
+<p>Each stage hands the next one something it needs. Pretraining supplies a distribution in which good answers have usable probability. SFT fixes the format, so that answers can be parsed and scored: a comparative study found that RL's gains depended on SFT first stabilising the output format.<sup class="cite">[<a href="#ref-5">5</a>]</sup> RL then moves probability towards whatever the scorer rewards. Even the "pure RL" of DeepSeek-R1, which used no human-written reasoning traces, began from a pretrained model.<sup class="cite">[<a href="#ref-6">6</a>]</sup></p>
+
+<h2>What RL costs</h2>
+<p>The higher ceiling is paid for at every step of training.</p>
+<div class="tablewrap"><table>
+<thead><tr><th></th><th>Supervised fine-tuning</th><th>Reinforcement learning</th></tr></thead>
+<tbody>
+<tr><td>You must supply</td><td>Good answers, written out</td><td>A way to score any answer</td></tr>
+<tr><td>Signal per answer</td><td>A target for every token</td><td>One number for the whole answer, often 0 or 1</td></tr>
+<tr><td>Compute per answer</td><td>One forward and one backward pass</td><td>One forward pass per generated token, then scoring, then the training pass (<a href="26-engineering.html">post 26</a>)</td></tr>
+<tr><td>Gradient</td><td>Exact for the batch</td><td>A noisy estimate from samples (<a href="04-baselines.html">post 04</a>)</td></tr>
+<tr><td>Typical failure</td><td>Copies the errors and the style of its data</td><td>Finds an unintended way to score (<a href="20-reward-hacking.html">post 20</a>)</td></tr>
+<tr><td>Ceiling</td><td>The quality of the data</td><td>The quality of the scorer</td></tr>
+</tbody></table></div>
+<p>A 1,000-token answer gives SFT 1,000 targets and gives RL one bit. That is why RL needs many samples per prompt, why its updates must be kept small (<a href="05-trust-regions.html">post 05</a>), and why nobody uses it where SFT will do. If you have trustworthy demonstrations and want the model to match them, in format, tone or a fixed procedure, imitation is the cheaper and safer tool. RL earns its cost when you can check an outcome more easily than you can write the path to it.</p>
+<h2>Where the reward comes from has changed three times</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Phase</th><th>Reward source</th><th>Optimiser</th><th>What it bought</th></tr></thead>
+<tbody>
+<tr><td>RLHF, 2022 on<sup class="cite">[<a href="#ref-7">7</a>]</sup></td><td>A model trained on human comparisons</td><td>PPO</td><td>Helpful chat assistants</td></tr>
+<tr><td>Direct preference optimisation, 2023 on<sup class="cite">[<a href="#ref-8">8</a>]</sup></td><td>Preference pairs, no reward model</td><td>A supervised contrastive loss</td><td>Cheap, stable alignment tuning</td></tr>
+<tr><td>Verifiable rewards, 2025 on<sup class="cite">[<a href="#ref-6">6</a>]</sup></td><td>A program that checks the answer</td><td>GRPO and descendants</td><td>Reasoning models, then agents</td></tr>
+</tbody></table></div>
+<p>Parts 2 and 3 of this series walk through those phases. Before that, Part 1 builds the machinery they share.</p>
+
+<h2>In code</h2>
+<p>Both objectives, evaluated on one prompt with a real 135M-parameter chat model. The SFT part scores a reference answer with one teacher-forced pass. The RL part samples 64 answers from the model and marks each with a checker.</p>
+<pre class="code"><code><span class="c"># One prompt, two objectives. SFT scores a reference answer; RL scores the model's own.</span>
+<span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer, AutoModelForCausalLM
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+
+msgs = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 2 + 2? Answer with just the number."</span>}]
+x = tok.apply_chat_template(msgs, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>)
+x = x.input_ids                                  <span class="c"># [1, n]: the prompt as token ids</span>
+n = x.shape[1]
+
+<span class="c"># SFT: y* comes from a dataset. One teacher-forced pass scores every token of it.</span>
+<span class="k">def</span> log_pi(text):
+    y = tok(text + <span class="s">"&lt;|im_end|&gt;"</span>, add_special_tokens=<span class="k">False</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+    <span class="k">with</span> torch.no_grad():                        <span class="c"># logits: [1, length, vocabulary]</span>
+        logp = model(torch.cat([x, y], 1)).logits.log_softmax(-1)
+    <span class="c"># the row at position t is the distribution over token t + 1</span>
+    <span class="k">return</span> logp[0, n - 1:-1].gather(1, y[0][:, <span class="k">None</span>]).sum(), y.shape[1]
+
+<span class="k">for</span> y_star <span class="k">in</span> [<span class="s">"4"</span>, <span class="s">"2 + 2 = 4"</span>]:
+    lp, T = log_pi(y_star)
+    print(<span class="s">f"</span><span class="s">SFT  y* = </span>{y_star!r:<span class="s">12</span>}<span class="s"> </span>{T}<span class="s"> tokens  log pi = </span>{lp:<span class="s">.3f</span>}<span class="s">  pi = </span>{lp.exp():<span class="s">.4f</span>}<span class="s">"</span>)
+
+<span class="c"># RL: y comes from the model. A checker, which cannot be differentiated, scores it.</span>
+<span class="k">def</span> R(answer):                                   <span class="c"># 1 if the last number written is 4</span>
+    numbers = re.findall(<span class="s">r"\d+"</span>, answer)
+    <span class="k">return</span> float(bool(numbers) <span class="k">and</span> numbers[-1] == <span class="s">"4"</span>)
+
+out = model.generate(x, do_sample=<span class="k">True</span>, max_new_tokens=16, num_return_sequences=64,
+                     pad_token_id=tok.pad_token_id)
+answers = tok.batch_decode(out[:, n:], skip_special_tokens=<span class="k">True</span>)
+rewards = torch.tensor([R(a) <span class="k">for</span> a <span class="k">in</span> answers])
+print(<span class="s">f"</span><span class="s">RL   E[R(x,y)] = </span>{rewards.mean():<span class="s">.3f</span>}<span class="s">, estimated from </span>{len(answers)}<span class="s"> samples</span><span class="s">"</span>)
+
+right = sorted({a <span class="k">for</span> a, r <span class="k">in</span> zip(answers, rewards) <span class="k">if</span> r == 1}, key=len)
+print(<span class="s">f"</span>{int(rewards.sum())}<span class="s"> samples pass, in </span>{len(right)}<span class="s"> wordings. The shortest:</span><span class="s">"</span>)
+<span class="k">for</span> a <span class="k">in</span> right[:3]:
+    print(<span class="s">"   "</span>, repr(a))
+same = sum(a.strip() == <span class="s">"4"</span> <span class="k">for</span> a <span class="k">in</span> answers)
+print(<span class="s">"samples equal to the reference string '4':"</span>, same)
+</code></pre><pre class="out"><code>SFT  y* = '4'          2 tokens  log pi = -6.271  pi = 0.0019
+SFT  y* = '2 + 2 = 4'  8 tokens  log pi = -2.813  pi = 0.0601
+RL   E[R(x,y)] = 0.281, estimated from 64 samples
+18 samples pass, in 14 wordings. The shortest:
+    '2 + 2 = 4'
+    '2 + 2 = 4.'
+    '2 + 2 is 4.'
+samples equal to the reference string '4': 0</code></pre>
+<p>The reference <code>4</code> is what the prompt asked for, and the model gives it a probability of 0.0019. SFT on this pair would push that number up. Yet 18 of the model's own 64 answers already pass the checker, in 14 different wordings, and none of them is the reference string. This is the second situation from the list above made concrete: the goal is an outcome, many strings achieve it, and SFT can pay only one of them. RL pays all 14. Note also what the checker is: a regular expression. Nothing in it can be differentiated, which is the problem <a href="03-policy-gradient.html">post 03</a> solves.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Does RL generalise better than SFT?</strong> The first controlled comparison said yes. Trained on a card game and a navigation task, RL with an outcome reward carried over to unseen rule and visual variants, while SFT tended to memorise its training data.<sup class="cite">[<a href="#ref-5">5</a>]</sup> A 2026 re-examination disagrees with the strong form of that claim. For SFT on long reasoning traces it found that generalisation is conditional: scores on other domains first dip and then recover with longer training, verified traces help where low-quality ones hurt, and stronger base models pick up transferable habits such as backtracking. It also found a cost, with reasoning improving while safety degraded.<sup class="cite">[<a href="#ref-9">9</a>]</sup> So judge SFT after enough training on checked data, and test safety again afterwards.</p>
+<p><strong>What each method does to the rest of the model.</strong> At similar performance on the new task, RL kept prior knowledge much better than SFT. The amount forgotten tracked the KL divergence between the tuned and the base model on the new task, and on-policy RL tends towards the solution closest to where it started.<sup class="cite">[<a href="#ref-10">10</a>]</sup> That KL is cheap to measure and worth logging in either kind of run. The benefit has limits. For multi-turn agents, RL generalised across task difficulty inside one environment and transferred weakly to environments it had not seen.<sup class="cite">[<a href="#ref-11">11</a>]</sup> Evaluate outside the training environment before claiming a general gain (<a href="29-evaluation.html">post 29</a>).</p>
+<p><strong>The line between the two is blurring.</strong> Read as a policy gradient, the ordinary SFT gradient carries an implicit reward that is badly shaped, and rescaling each token's loss by that token's probability, a one-line change, improved generalisation on maths, code and multi-modal benchmarks.<sup class="cite">[<a href="#ref-12">12</a>]</sup> A 2026 study of post-training methods describes SFT and RL as closely connected and reports a rapid shift towards hybrid pipelines that use both.<sup class="cite">[<a href="#ref-13">13</a>]</sup></p>
+<p><strong>The dataset itself can go.</strong> Absolute Zero has one model propose its own coding tasks and solve them, with a code executor checking both the tasks and the answers, and uses no external data at all.<sup class="cite">[<a href="#ref-14">14</a>]</sup> The answer key in the worked example above was cheaper than expert solutions. Where a verifier exists, even the questions can be generated.</p>
+
+<div class="note insight"><b>Insight</b>
+<p>Imitation and optimisation are not rivals. Imitation decides which answers the model can produce at all. Optimisation decides which of those it produces most often. RL comes after pretraining because it has nothing to choose between until pretraining has put good answers within sampling distance.</p></div>
+<div class="note recap"><b>Take away</b><ul>
+<li>SFT learns from answers in a dataset. RL learns from scores on the model's own answers.</li>
+<li>RL needs only a way to tell better from worse, so it can exceed its examples.</li>
+<li>The history of the field is a history of better reward sources.</li></ul></div>
+<section class="quiz"><h2>Check yourself</h2><details><summary><span>In the SFT objective and in the RL objective, where does the answer \(y\) come from?</span></summary><div class="ans"><p>In SFT it comes from the dataset. In RL it is sampled from the model itself and then scored.</p></div></details><details><summary><span>Your demonstrations were written by someone who is right 60% of the time. Roughly how good can SFT make the model, and what would RL need instead of the demonstrations?</span></summary><div class="ans"><p>About as good as the demonstrator, 60%, mistakes included. RL needs only a way to score answers, such as an answer key.</p></div></details><details><summary><span>Name the three sources of reward in the order they became dominant.</span></summary><div class="ans"><p>A reward model trained on human comparisons (RLHF), preference pairs used directly (DPO), and a program that checks the answer (verifiable rewards).</p></div></details><details><summary><span>For one prompt, 70% of the dataset answers are correct and 30% are wrong. The model puts probability \(p\) on the correct answer. Which \(p\) maximises the SFT objective, and which maximises the RL objective with reward 1 for a correct answer?</span></summary><div class="ans"><p>SFT maximises \(0.7 \ln p + 0.3 \ln(1-p)\), which peaks at \(p = 0.7\): the model matches the data, errors included. The RL objective is the expected reward \(p\), which peaks at \(p = 1\).</p></div></details><details><summary><span>A copied policy errs with probability \(\epsilon = 0.002\) per step on the states the expert visits. For an episode of \(T = 50\) steps, what is the naive expected number of mistakes, and what is the worst-case bound when errors compound?</span></summary><div class="ans"><p>Naive: \(T\epsilon = 50 \times 0.002 = 0.1\). Compounding: \(T^2\epsilon = 2500 \times 0.002 = 5\). One early mistake can put the policy in states it never trained on, so later steps fail too.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Keliang Liu, Dingkang Yang, Ziyun Qian, et al. (2025). <a href="https://arxiv.org/abs/2509.16679">Reinforcement Learning Meets Large Language Models: A Survey of Advancements and Applications Across the LLM Lifecycle</a>. arXiv:2509.16679.</li><li id="ref-2">Stephane Ross, Geoffrey J. Gordon and J. Andrew Bagnell (2010). <a href="https://arxiv.org/abs/1011.0686">A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning</a>. arXiv:1011.0686.</li><li id="ref-3">Marc'Aurelio Ranzato, Sumit Chopra, Michael Auli and Wojciech Zaremba (2015). <a href="https://arxiv.org/abs/1511.06732">Sequence Level Training with Recurrent Neural Networks</a>. arXiv:1511.06732.</li><li id="ref-4">David Silver, Thomas Hubert, Julian Schrittwieser, et al. (2017). <a href="https://arxiv.org/abs/1712.01815">Mastering Chess and Shogi by Self-Play with a General Reinforcement Learning Algorithm</a>. arXiv:1712.01815.</li><li id="ref-5">Tianzhe Chu, Yuexiang Zhai, Jihan Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.17161">SFT Memorizes, RL Generalizes: A Comparative Study of Foundation Model Post-training</a>. arXiv:2501.17161.</li><li id="ref-6">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-7">Long Ouyang, Jeff Wu, Xu Jiang, et al. (2022). <a href="https://arxiv.org/abs/2203.02155">Training language models to follow instructions with human feedback</a>. arXiv:2203.02155.</li><li id="ref-8">Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning and Chelsea Finn (2023). <a href="https://arxiv.org/abs/2305.18290">Direct Preference Optimization: Your Language Model is Secretly a Reward Model</a>. arXiv:2305.18290.</li><li id="ref-9">Qihan Ren, Peng Wang, Ruikun Cai, et al. (2026). <a href="https://arxiv.org/abs/2604.06628">Rethinking Generalization in Reasoning SFT: A Conditional Analysis on Optimization, Data, and Model Capability</a>. arXiv:2604.06628.</li><li id="ref-10">Idan Shenfeld, Jyothish Pari and Pulkit Agrawal (2025). <a href="https://arxiv.org/abs/2509.04259">RL's Razor: Why Online Reinforcement Learning Forgets Less</a>. arXiv:2509.04259.</li><li id="ref-11">Zhiheng Xi, Xin Guo, Jiaqi Liu, et al. (2026). <a href="https://arxiv.org/abs/2603.12011">Can RL Improve Generalization of LLM Agents? An Empirical Study</a>. arXiv:2603.12011.</li><li id="ref-12">Yongliang Wu, Yizhou Zhou, Zhou Ziheng, et al. (2025). <a href="https://arxiv.org/abs/2508.05629">On the Generalization of SFT: A Reinforcement Learning Perspective with Reward Rectification</a>. arXiv:2508.05629.</li><li id="ref-13">Haitao Jiang, Wenbo Zhang, Jiarui Yao, Hengrui Cai, Sheng Wang and Rui Song (2026). <a href="https://arxiv.org/abs/2603.13985">Supervised Fine-Tuning versus Reinforcement Learning: A Study of Post-Training Methods for Large Language Models</a>. arXiv:2603.13985.</li><li id="ref-14">Andrew Zhao, Yiran Wu, Yang Yue, et al. (2025). <a href="https://arxiv.org/abs/2505.03335">Absolute Zero: Reinforced Self-play Reasoning with Zero Data</a>. arXiv:2505.03335.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="l13-finetuning.html"><small>&larr; Previous</small>Fine-tuning: from base model to assistant</a><a class="next" href="02-llm-as-policy.html"><small>Next &rarr;</small>An LLM is already a policy</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

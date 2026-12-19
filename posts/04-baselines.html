@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baselines and advantages | Field notes on RL for LLMs</title>
+<meta name="description" content="Subtracting an average leaves the gradient unchanged and cuts its noise, sometimes by an order of magnitude.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 1 &middot; Foundations</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html" class="here" aria-current="page"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 1 &middot; Post 4 of 30</div><h1>Baselines and advantages</h1><p class="lede">Subtracting an average leaves the gradient unchanged and cuts its noise, sometimes by an order of magnitude.</p><div class="meta"><span>11 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="04-baselines" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A balance scale with a level line marked as the baseline"><g filter="url(#pw-wash)"><ellipse class="wash w-ochre" cx="240" cy="140" rx="140" ry="70" transform="rotate(0 240 140)"/><ellipse class="wash w-indigo" cx="120" cy="190" rx="60" ry="40" transform="rotate(0 120 190)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><path class="ink" d="M240 232 L240 84 M210 232 L270 232"/><path class="ink" d="M130 108 L350 92"/><circle class="inkfill" cx="240" cy="96" r="5"/><path class="ink" d="M130 108 L104 168 M130 108 L156 168 M96 168 Q130 196 164 168 Z"/><path class="ink" d="M350 92 L324 140 M350 92 L376 140 M316 140 Q350 168 384 140 Z"/><path class="ink thin" stroke-dasharray="6 7" d="M60 154 L420 154"/><text x="424" y="148" text-anchor="end" class="small">baseline</text><circle class="ink" cx="128" cy="160" r="7"/><circle class="ink" cx="352" cy="132" r="9"/></g></svg></div><figcaption>measure against the average, not against zero</figcaption></figure><h2>Grading on a curve</h2>
+<p>Three students score 91, 93 and 89 on an exam. If you praise each one in proportion to the raw score, you praise all three almost equally, and the two-point differences that actually separate them are lost. Grade them against the class average of 91 instead and the picture is clear: one is above, one below, one exactly average.</p>
+<p>Raw REINFORCE praises in proportion to the raw score. When every reward is positive, every sampled answer gets pushed up, good or bad. The useful signal is the small difference between them, and it is buried under the large shared part. A <strong>baseline</strong> removes the shared part.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+
+<h2>Why subtracting a constant is free</h2>
+<p>Replace the reward \(R\) with \(R - b\), for any number \(b\) that does not depend on the sampled answer. The expected gradient does not change, because the extra term averages to zero:</p>
+<div class="eq">$$\mathbb{E}_{y\sim\pi_\theta}\big[b\, \nabla_\theta \log \pi_\theta(y)\big] = b \sum_y \nabla_\theta \pi_\theta(y) = b\, \nabla_\theta \underbrace{\sum_y \pi_\theta(y)}_{=\,1} = 0$$</div>
+<p>Probabilities always sum to one, and the gradient of a constant is zero. So the baseline cannot bias the estimate. It can only change how noisy it is.<sup class="cite">[<a href="#ref-2">2</a>]</sup> The quantity \(R - b\) is called the <strong>advantage</strong>:</p>
+<div class="eq">$$\hat{A}(y) = R(y) - b, \qquad \nabla_\theta J \approx \frac{1}{N}\sum_{i} \hat{A}(y_i)\, \nabla_\theta \log \pi_\theta(y_i)$$</div>
+<p>The noise is smallest when \(b\) is close to the expected reward. Then above-average answers get a positive weight, below-average answers get a negative one, and an average answer gets no update at all.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Three answers with probabilities \((0.5,\ 0.3,\ 0.2)\) and rewards \((9,\ 10,\ 8)\). The expected reward is \(0.5 \times 9 + 0.3 \times 10 + 0.2 \times 8 = 9.1\).</p>
+<p><strong>Without a baseline</strong> the weights are \(9,\ 10,\ 8\). Whichever answer you sample, it is pushed up hard. The worst answer gets 80% of the push the best one gets.</p>
+<p><strong>With \(b = 9.1\)</strong> the weights are \(-0.1,\ +0.9,\ -1.1\). Now the best answer goes up, the worst goes down, and the middling one barely moves. Same expected gradient, a fraction of the variance.</p></div>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 250" role="img" aria-label="Two bar charts of the worked example. Left: the weights without a baseline are the rewards 9, 10 and 8, three tall bars of nearly the same height, with a dashed line at the baseline 9.1. Right: the advantages minus 0.1, plus 0.9 and minus 1.1, drawn five times larger, one bar up and two down around zero."><g filter="url(#pw-ink)"><rect class="b dash" x="10" y="10" width="340" height="230" rx="12"/><rect class="b dash" x="370" y="10" width="340" height="230" rx="12"/><rect class="b indigo " x="60" y="86" width="54" height="126" rx="2"/><rect class="b indigo " x="150" y="72" width="54" height="140" rx="2"/><rect class="b indigo " x="240" y="100" width="54" height="112" rx="2"/><path class="a" d="M30 212 L330 212"/><path class="a dash" d="M30 84.60000000000001 L330 84.60000000000001"/><rect class="b madder " x="420" y="118" width="54" height="7.0" rx="2"/><rect class="b sage " x="510" y="55.0" width="54" height="63.0" rx="2"/><rect class="b madder " x="600" y="118" width="54" height="77.0" rx="2"/><path class="a" d="M390 118 L690 118"/></g><g><text x="22" y="30.5" text-anchor="start" class="s">weights without a baseline: R</text><text x="382" y="30.5" text-anchor="start" class="s">advantages R − b, drawn 5 times larger</text><text x="87" y="196.5" text-anchor="middle" class="s">R = 9</text><text x="87" y="230.5" text-anchor="middle" class="s">answer 1</text><text x="177" y="196.5" text-anchor="middle" class="s">R = 10</text><text x="177" y="230.5" text-anchor="middle" class="s">answer 2</text><text x="267" y="196.5" text-anchor="middle" class="s">R = 8</text><text x="267" y="230.5" text-anchor="middle" class="s">answer 3</text><text x="318" y="79.1" text-anchor="end" class="s">b = 9.1</text><text x="447" y="143.5" text-anchor="middle" class="s">−0.1</text><text x="537" y="47.5" text-anchor="middle" class="s">+0.9</text><text x="627" y="213.5" text-anchor="middle" class="s">−1.1</text><text x="690" y="114.5" text-anchor="end" class="s">0</text></g></svg><figcaption>the worked example drawn: the baseline removes the large shared part and leaves the differences</figcaption></figure>
+<h2>How much variance, exactly</h2>
+<p>"A fraction" can be made exact for the example. Take the gradient with respect to the logits, as in <a href="03-policy-gradient.html">post 03</a>. One sample of answer \(a\) gives the estimate \((R(a) - b)\, g_a\), where \(g_a = \mathbb{1}_a - \pi\) is that answer's one-hot-minus-probabilities vector. The total variance of the estimate, summed over the three logits, is</p>
+<div class="eq">$$\mathrm{Var}(b) \;=\; \mathbb{E}_a\big[(R(a) - b)^2\, \|g_a\|^2\big] \;-\; \|\nabla J\|^2$$</div>
+<p>The second term does not depend on \(b\), because the baseline does not move the mean. Only the first term changes.</p>
+<div class="note example"><b>Worked example, toy numbers, continued</b>
+<p>The squared lengths are \(\|g_a\|^2 = (0.38,\ 0.78,\ 0.98)\): for the first answer, \(0.5^2 + 0.3^2 + 0.2^2 = 0.38\). The exact gradient is \((-0.05,\ 0.27,\ -0.22)\), so \(\|\nabla J\|^2 = 0.1238\).</p>
+<p><strong>No baseline:</strong> \(0.5 \times 81 \times 0.38 + 0.3 \times 100 \times 0.78 + 0.2 \times 64 \times 0.98 - 0.1238 = 51.21\).</p>
+<p><strong>\(b = 9.1\):</strong> \(0.5 \times 0.01 \times 0.38 + 0.3 \times 0.81 \times 0.78 + 0.2 \times 1.21 \times 0.98 - 0.1238 = 0.3048\).</p>
+<p>The variance fell by a factor of 168. The number of samples needed for a given precision scales with the variance, so one sample with the baseline is worth about 168 without it. The exact gradient, \((-0.05,\ 0.27,\ -0.22)\), is the same in both cases.</p></div>
+<p>Is the mean reward the best constant? Setting the derivative of \(\mathrm{Var}(b)\) to zero gives the <strong>optimal baseline</strong>:</p>
+<div class="eq">$$b^\ast \;=\; \frac{\mathbb{E}\big[R\, \|g\|^2\big]}{\mathbb{E}\big[\|g\|^2\big]}$$</div>
+<p>It is an average of the rewards, weighted by how large each sample's gradient is. Here \(b^\ast = 5.618 / 0.62 = 9.061\), and the variance falls only from 0.3048 to 0.3039. When the gradient sizes are similar, the plain mean is nearly optimal. When they differ, as between short and long answers, the two can be far apart, and the code at the end of this post finds a real case. Weaver and Tao showed that, in the limit they studied, the variance-minimising constant baseline equals the long-term average expected reward.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Greensmith, Bartlett and Baxter showed that the average reward can be suboptimal, derived the optimal baseline, and found that even the true value function is not the best choice of critic.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+
+
+<div data-widget="variance"></div>
+
+<h2>Where baselines come from</h2>
+<p>A baseline may depend on the prompt, since the prompt is fixed before the answer is sampled. That is valuable: a per-prompt baseline absorbs how hard the prompt is. Scoring 0.3 on a brutal problem can be an above-average result.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Baseline</th><th>How it is computed</th><th>Used by</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Learned critic \(V_\psi(s)\)</td><td>A second network predicts expected reward from the state</td><td>PPO, classic RLHF<sup class="cite">[<a href="#ref-4">4</a>, <a href="#ref-5">5</a>]</sup></td><td>Roughly doubles memory; one more thing to tune</td></tr>
+<tr><td>Group mean</td><td>Average reward of several samples for the same prompt<sup class="cite">[<a href="#ref-6">6</a>]</sup></td><td>GRPO</td><td>Needs several samples per prompt</td></tr>
+<tr><td>Leave-one-out mean</td><td>Average reward of the <em>other</em> samples for the prompt<sup class="cite">[<a href="#ref-7">7</a>]</sup></td><td>RLOO</td><td>Same as group mean</td></tr>
+<tr><td>Batch mean</td><td>Average reward over the whole batch</td><td>Simple REINFORCE variants</td><td>Free, but blind to prompt difficulty</td></tr>
+</tbody></table></div>
+
+<h2>One baseline per prompt</h2>
+<p>The table's main divide is between baselines that know the prompt and baselines that do not. The difference is easy to put in numbers with 0/1 rewards. For a prompt where the model is right with probability \(p\), a baseline \(b\) gives a mean squared advantage of</p>
+<div class="eq">$$\mathbb{E}\big[(R - b)^2\big] \;=\; p(1-p) \;+\; (p - b)^2$$</div>
+<p>The first term is the noise that no baseline can remove. The second is the price of a baseline that is wrong about this prompt.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>A batch holds an easy prompt, solved 90% of the time, and a hard one, solved 10% of the time. The batch mean is 0.5.</p>
+<p><strong>Batch-mean baseline:</strong> every correct answer gets \(+0.5\) and every wrong one \(-0.5\), on both prompts. The mean squared advantage is \(0.09 + 0.16 = 0.25\) on each.</p>
+<p><strong>Per-prompt baseline:</strong> on the easy prompt a correct answer gets \(+0.1\) and the rare failure \(-0.9\). On the hard prompt the rare success gets \(+0.9\) and a failure \(-0.1\). The mean squared advantage is \(0.09\) on each, 2.8 times lower.</p>
+<p>The per-prompt version also puts the signal where it is informative. A success on the hard prompt is a surprise and gets a large push. A success on the easy prompt is expected and gets a small one.</p></div>
+<p>Mean squared advantage is a stand-in. The variance of the gradient also depends on the size of each sample's \(\nabla_\theta \log \pi_\theta\), which is why the optimal baseline above weights by it.</p>
+
+<h2>What a baseline may depend on</h2>
+<p>The proof that a baseline adds no bias used one fact: \(b\) does not depend on the sampled answer. Applied token by token, the same argument gives the rule that real systems use. At step \(t\), the expected gradient of \(\log \pi_\theta(a_t \mid s_t)\) over the token \(a_t\) is zero for every state \(s_t\), because the probabilities of the next token sum to one. So a baseline for token \(t\) may depend on the prompt and on every token before \(t\), but not on token \(t\) itself or anything after it.</p>
+<p>That is what a learned critic buys. Its value \(V(s_t)\) reads the prefix and predicts the expected final reward from there, so the baseline changes along the answer. A token after which the prediction jumps gets the credit, as <a href="23-credit-assignment.html">post 23</a> shows. A group mean is one number per prompt and gives every token of an answer the same advantage.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 262" role="img" aria-label="Where two baselines come from. Left: a learned critic reads the prompt and the tokens so far and predicts the expected reward from that point, giving a baseline for every token. Right: the group mean samples several answers to the same prompt, scores them and averages the rewards, giving one baseline per prompt shared by every token of an answer."><g filter="url(#pw-ink)"><rect class="b dash" x="10" y="10" width="340" height="242" rx="12"/><rect class="b paper " x="28" y="48" width="140" height="50" rx="8"/><rect class="b ochre " x="200" y="48" width="132" height="50" rx="8"/><rect class="b  " x="200" y="124" width="132" height="50" rx="8"/><rect class="b sage " x="28" y="190" width="304" height="46" rx="8"/><path class="a" d="M168 73 L200 73" marker-end="url(#dg-arrow)"/><path class="a" d="M266 98 L266 124" marker-end="url(#dg-arrow)"/><path class="a" d="M266 174 L266 190" marker-end="url(#dg-arrow)"/><rect class="b dash" x="370" y="10" width="340" height="242" rx="12"/><rect class="b paper " x="388" y="48" width="112" height="50" rx="8"/><rect class="b indigo " x="530" y="48" width="162" height="50" rx="8"/><rect class="b madder " x="530" y="124" width="162" height="50" rx="8"/><rect class="b  " x="388" y="124" width="112" height="50" rx="8"/><rect class="b sage " x="388" y="190" width="304" height="46" rx="8"/><path class="a" d="M500 73 L530 73" marker-end="url(#dg-arrow)"/><path class="a" d="M611 98 L611 124" marker-end="url(#dg-arrow)"/><path class="a" d="M530 149 L500 149" marker-end="url(#dg-arrow)"/><path class="a" d="M444 174 L444 190" marker-end="url(#dg-arrow)"/><path class="a" d="M611 174 L611 190" marker-end="url(#dg-arrow)"/></g><g><text x="22" y="30.5" text-anchor="start" class="s">learned critic: a baseline at every token</text><text x="98.0" y="69.5" text-anchor="middle">prefix sₜ</text><text x="98.0" y="88.5" text-anchor="middle" class="s">prompt + tokens so far</text><text x="266.0" y="69.5" text-anchor="middle">critic Vψ</text><text x="266.0" y="88.5" text-anchor="middle" class="s">a second network</text><text x="266.0" y="145.5" text-anchor="middle">V(sₜ)</text><text x="266.0" y="164.5" text-anchor="middle" class="s">expected reward</text><text x="180.0" y="209.5" text-anchor="middle">advantage of token t</text><text x="180.0" y="228.5" text-anchor="middle" class="s">changes along the answer</text><text x="382" y="30.5" text-anchor="start" class="s">group mean: one baseline per prompt</text><text x="444.0" y="77.5" text-anchor="middle">prompt x</text><text x="611.0" y="69.5" text-anchor="middle">G answers</text><text x="611.0" y="88.5" text-anchor="middle" class="s">yᵢ ~ πθ, i = 1 … G</text><text x="611.0" y="145.5" text-anchor="middle">rewards Rᵢ</text><text x="611.0" y="164.5" text-anchor="middle" class="s">checker or reward model</text><text x="444.0" y="145.5" text-anchor="middle">mean b</text><text x="444.0" y="164.5" text-anchor="middle" class="s">or leave-one-out</text><text x="540.0" y="209.5" text-anchor="middle">Âᵢ = Rᵢ − b</text><text x="540.0" y="228.5" text-anchor="middle" class="s">the same for every token of answer i</text></g></svg><figcaption>a critic predicts the baseline from the state; a group measures it from siblings</figcaption></figure>
+<p>The plain group mean bends the rule slightly, because it includes the answer's own reward. The bias has a simple form. With \(G\) samples, \(R_i - \bar{R} = \tfrac{G-1}{G}\big(R_i - \bar{R}_{-i}\big)\), where \(\bar{R}_{-i}\) is the mean of the other \(G-1\) rewards. The leave-one-out advantage is unbiased, so the group-mean gradient is the true gradient scaled by \((G-1)/G\), for \(G = 8\) by 0.875, a factor the learning rate absorbs. Dividing by the group's standard deviation, as GRPO does, is a different matter, taken up in <a href="14-length-bias.html">post 14</a>; RLOO and its relatives are in <a href="17-simpler-branch.html">post 17</a>.</p>
+
+<h2>A learned critic or a sampled average?</h2>
+<p>A critic is a second network, trained by regression to predict the reward. It sees every state and can give every token its own baseline. It also has to be right. Early in training it is not, and its errors enter every advantage. In long chain-of-thought training, PPO collapsed for this reason: a study traced the failure to bias in how the value model was initialised and to the reward signal decaying over long sequences, and fixed both by pretraining the value model and computing advantages differently for actor and critic.<sup class="cite">[<a href="#ref-8">8</a>]</sup></p>
+<p>Whether a critic helps can be measured. Its <strong>explained variance</strong> on a batch is \(1 - \mathrm{Var}(R - V)/\mathrm{Var}(R)\): 1 for a perfect critic, 0 for one no better than a constant, negative for one that is worse. A 2026 analysis argued that with sparse rewards a critic can inject more noise than the signal it captures, proved that explained variance computed on one batch marks the boundary, and switched between the critic and a batch-mean baseline whenever it fell to zero or below.<sup class="cite">[<a href="#ref-9">9</a>]</sup> It is a cheap number to log in any run with a critic (<a href="28-dashboard.html">post 28</a>).</p>
+<p>A sampled average needs no training and cannot drift, but it costs samples. With \(G\) answers per prompt and pass rate \(p\), the mean is itself an estimate with standard error \(\sqrt{p(1-p)/G}\): 0.18 for \(p = 0.5\) and \(G = 8\). Language models make extra samples of the same prompt cheap, and that trade is the story of <a href="12-grpo.html">post 12</a>.</p>
+
+<h2>In code</h2>
+<p>First the worked example, computed exactly and checked by drawing 200,000 single-sample estimates for each of three baselines.</p>
+<pre class="code"><code><span class="c"># The worked example of this post: how much variance each baseline leaves.</span>
+<span class="k">import</span> torch
+
+torch.manual_seed(0)
+pi = torch.tensor([0.5, 0.3, 0.2])            <span class="c"># toy policy over three answers</span>
+R = torch.tensor([9.0, 10.0, 8.0])            <span class="c"># all rewards positive, close together</span>
+g = torch.eye(3) - pi                         <span class="c"># row a: grad of log pi(a) w.r.t. the logits</span>
+exact = (pi[:, <span class="k">None</span>] * R[:, <span class="k">None</span>] * g).sum(0)
+print(<span class="s">f"</span><span class="s">E[R] = </span>{(pi * R).sum():<span class="s">.2f</span>}<span class="s">   exact gradient </span>{exact.numpy().round(3)}<span class="s">"</span>)
+
+<span class="c"># Optimal constant baseline: minimise E[(R - b)^2 |g|^2] over b. Set the derivative to zero.</span>
+n2 = (g * g).sum(1)                           <span class="c"># |grad log pi(a)|^2 for each answer</span>
+b_star = (pi * R * n2).sum() / (pi * n2).sum()
+
+<span class="k">def</span> variance(b):                              <span class="c"># exact: E|(R - b) g|^2 - |E[(R - b) g]|^2</span>
+    <span class="k">return</span> (pi * (R - b) ** 2 * n2).sum() - exact.pow(2).sum()
+
+N = 200_000                                   <span class="c"># and a Monte Carlo check of the same numbers</span>
+a = torch.multinomial(pi, N, replacement=<span class="k">True</span>)
+<span class="k">for</span> label, b <span class="k">in</span> ((<span class="s">"no baseline"</span>, 0.0), (<span class="s">"b = E[R]"</span>, 9.1), (<span class="s">"optimal b*"</span>, b_star.item())):
+    est = (R[a] - b)[:, <span class="k">None</span>] * g[a]          <span class="c"># N single-sample estimates of the gradient</span>
+    print(<span class="s">f"</span>{label:<span class="s">12s</span>}<span class="s"> b = </span>{b:<span class="s">6.3f</span>}<span class="s">  mean </span>{est.mean(0).numpy().round(3)}<span class="s">  </span><span class="s">"</span>
+          <span class="s">f"</span><span class="s">variance </span>{variance(b):<span class="s">7.4f</span>}<span class="s"> (sampled </span>{est.var(0).sum():<span class="s">7.4f</span>}<span class="s">)</span><span class="s">"</span>)
+print(<span class="s">f"</span><span class="s">variance ratio, no baseline / b = E[R]: </span>{variance(0.0) / variance(9.1):<span class="s">.0f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>E[R] = 9.10   exact gradient [-0.05  0.27 -0.22]
+no baseline  b =  0.000  mean [-0.051  0.268 -0.217]  variance 51.2102 (sampled 51.2119)
+b = E[R]     b =  9.100  mean [-0.05  0.27 -0.22]  variance  0.3048 (sampled  0.3050)
+optimal b*   b =  9.061  mean [-0.05  0.27 -0.22]  variance  0.3039 (sampled  0.3040)
+variance ratio, no baseline / b = E[R]: 168</code></pre>
+<p>All three baselines give the same mean gradient, \((-0.05,\ 0.27,\ -0.22)\), up to sampling noise in the first row. The variance is 51.21 without a baseline and 0.3048 with \(b = E[R]\), a factor of 168. The optimal baseline, 9.061, lowers it only to 0.3039. The sampled variances agree with the exact ones to three significant figures.</p>
+<p>Then a measurement on the 135M chat model. It samples 16 answers to "What is 2 + 2?", computes each answer's own gradient \(\nabla_\theta \log \pi_\theta(y_i \mid x)\) on the last transformer block, and reports the spread of the per-sample terms \((R_i - b_i)\, g_i\) (the trace of their covariance) for different rewards and baselines.</p>
+<pre class="code"><code><span class="c"># Per-sample gradients on a real model: what a leave-one-out baseline does to the noise.</span>
+<span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer, AutoModelForCausalLM
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+msgs = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 2 + 2? Answer with just the number."</span>}]
+x = tok.apply_chat_template(msgs, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+n, G = x.shape[1], 16
+
+<span class="k">with</span> torch.no_grad():
+    seq = model.generate(x.repeat(G, 1), do_sample=<span class="k">True</span>, top_k=0, top_p=1.0,
+                         max_new_tokens=12, pad_token_id=tok.pad_token_id)
+y = seq[:, n:]
+stop = (y == tok.eos_token_id).long().cumsum(1)
+mask = ((stop == 0) | ((stop == 1) &amp; (y == tok.eos_token_id))).float()
+nums = [re.findall(<span class="s">r"\d+"</span>, t) <span class="k">for</span> t <span class="k">in</span> tok.batch_decode(y, skip_special_tokens=<span class="k">True</span>)]
+R = torch.tensor([float(bool(v) <span class="k">and</span> v[-1] == <span class="s">"4"</span>) <span class="k">for</span> v <span class="k">in</span> nums])
+
+<span class="c"># g_i = grad of log pi(y_i | x), kept for the last transformer block only (3.5M weights).</span>
+params = list(model.model.layers[-1].parameters())
+grads = []
+<span class="k">for</span> i <span class="k">in</span> range(G):
+    logp = model(seq[i:i + 1]).logits[0, n - 1:-1].log_softmax(-1)
+    lp = (logp.gather(1, y[i][:, <span class="k">None</span>])[:, 0] * mask[i]).sum()
+    grads.append(torch.cat([g.flatten() <span class="k">for</span> g <span class="k">in</span> torch.autograd.grad(lp, params)]))
+g = torch.stack(grads)                                     <span class="c"># [G, 3.5M]</span>
+print(<span class="s">f"</span>{G}<span class="s"> samples, </span>{int(R.sum())}<span class="s"> pass;  per-sample gradient has </span>{g.shape[1]:<span class="s">,</span>}<span class="s"> entries</span><span class="s">"</span>)
+
+<span class="k">def</span> noise(w):            <span class="c"># trace of the covariance of the per-sample terms w_i * g_i</span>
+    terms = w[:, <span class="k">None</span>] * g
+    <span class="k">return</span> (terms - terms.mean(0)).pow(2).sum(1).mean().item()
+
+<span class="k">for</span> label, r <span class="k">in</span> ((<span class="s">"reward in {0, 1}"</span>, R), (<span class="s">"reward in {1, 2}"</span>, R + 1)):
+    loo = (r.sum() - r) / (G - 1)                          <span class="c"># mean of the other G - 1 rewards</span>
+    print(<span class="s">f"</span>{label}<span class="s">: no baseline </span>{noise(r):<span class="s">8.1f</span>}<span class="s">   leave-one-out </span>{noise(r - loo):<span class="s">8.1f</span>}<span class="s">"</span>)
+n2, T = g.pow(2).sum(1), mask.sum(1)                      <span class="c"># |g_i|^2 and length per sample</span>
+<span class="k">for</span> k, who <span class="k">in</span> ((1, <span class="s">"passing"</span>), (0, <span class="s">"failing"</span>)):
+    print(<span class="s">f"</span>{who}<span class="s">: mean |g|^2 </span>{n2[R == k].mean():<span class="s">5.0f</span>}<span class="s">, </span><span class="s">"</span>
+          <span class="s">f"</span><span class="s">mean length </span>{T[R == k].mean():<span class="s">4.1f</span>}<span class="s"> tokens</span><span class="s">"</span>)
+b_star = (R * n2).sum() / n2.sum()                         <span class="c"># the |g|^2-weighted mean reward</span>
+print(<span class="s">f"</span><span class="s">b* = </span>{b_star:<span class="s">.3f</span>}<span class="s">, pass rate </span>{R.mean():<span class="s">.3f</span>}<span class="s">: noise with b* </span>{noise(R - b_star):<span class="s">.1f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>16 samples, 4 pass;  per-sample gradient has 3,540,096 entries
+reward in {0, 1}: no baseline    426.1   leave-one-out    464.1
+reward in {1, 2}: no baseline   5238.6   leave-one-out    464.1
+passing: mean |g|^2  1821, mean length  8.2 tokens
+failing: mean |g|^2  4867, mean length 11.6 tokens
+b* = 0.111, pass rate 0.250: noise with b* 359.5</code></pre>
+<p>Four answers of 16 pass. With rewards of 1 and 2, the shared part dominates: the spread is 5,238.6 without a baseline and 464.1 with the leave-one-out mean, 11 times lower. The leave-one-out number is identical for both reward scales, because subtracting the other answers' mean removes any constant shift exactly.</p>
+<p>With rewards of 0 and 1 the baseline did not help here: 426.1 without it, 464.1 with it. The reason is in the next two lines. The failing answers are longer, 11.6 tokens on average against 8.2, and their gradients are larger, with a mean squared norm of 4,867 against 1,821. Without a baseline the 12 failures have weight 0 and add nothing. The leave-one-out baseline gives each of them a weight of \(-4/15 = -0.27\), and their large gradients add spread. The optimal baseline accounts for this by weighting rewards by gradient size: \(b^\ast = 0.111\), well below the pass rate of 0.25, with a spread of 359.5. Two cautions: \(b^\ast\) is computed from the same 16 samples, so it is a diagnostic, not a usable estimator, and 16 samples is a small measurement. The lesson stands. With 0/1 rewards and a low pass rate, a baseline does less for the variance; its main effect is to give failures a negative signal, which <a href="03-policy-gradient.html">post 03</a> showed is useful in itself.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Critics came back.</strong> The 2025 move to group baselines was not the end of value models. VAPO kept a critic and addressed its three problems in long reasoning, value model bias, sequences of very different lengths and sparse rewards. On AIME 2024 it reached 60.4 from a Qwen 32B base model, more than 10 points above DeepSeek-R1-Zero-Qwen-32B and DAPO under the same settings, with no training crashes across runs.<sup class="cite">[<a href="#ref-10">10</a>]</sup> A 2026 study argued that critics are hard to train partly because predicting a value in one shot is hard, and replaced the scalar critic with a generative one that reasons in text before giving its estimate, which beat both value-based and value-free baselines.<sup class="cite">[<a href="#ref-11">11</a>]</sup> The adaptive switch above, between critic and batch mean by explained variance, sits between the two camps.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p><strong>Better group baselines.</strong> A group mean from a few samples is itself noisy. KRPO treats each group's rewards as noisy observations of a latent prompt-level baseline and tracks it with a one-dimensional Kalman filter, with no learned parameters, and reports better reward curves and accuracy than GRPO.<sup class="cite">[<a href="#ref-12">12</a>]</sup> REINFORCE++ normalises advantages over the whole batch rather than per prompt, arguing that per-prompt normalisation is biased and overfits; its bias vanishes as the batch grows.<sup class="cite">[<a href="#ref-13">13</a>]</sup></p>
+<p><strong>One sample per prompt.</strong> Two lines of work try to get the baseline without the group. BASIS samples one answer per prompt and shares information across the prompts of a batch: its value estimates had 69% lower error than REINFORCE++ and lower error with one sample than group means with 8.<sup class="cite">[<a href="#ref-14">14</a>]</sup> A*-PO estimates the optimal value function offline, from samples of a reference policy, then trains on-policy with one generation per prompt, reporting up to 2 times less training time and over 30% less peak memory than PPO, GRPO and REBEL.<sup class="cite">[<a href="#ref-15">15</a>]</sup> If generation dominates your cost, these are the methods to try before buying a bigger group.</p>
+<div class="note insight"><b>Insight</b>
+<p>The shift from PPO to GRPO in 2025 was, at heart, a change of baseline. Language models make it cheap to sample the same prompt eight times, so the average of those eight is a good enough estimate of expected reward that the critic network can be deleted. <a href="12-grpo.html">Post 12</a> works through it.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Subtracting an action-independent baseline never biases the gradient.</li>
+<li>A good baseline is close to the expected reward for that prompt.</li>
+<li>Critic, group mean and leave-one-out are three ways to estimate the same number.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>Rewards are \((9,\ 10,\ 8)\) and the baseline is 9. What weights do the three answers get?</span></summary><div class="ans"><p>\(0,\ +1,\ -1\). The average answer gets no update, the best goes up and the worst goes down.</p></div></details><details><summary><span>Why may a baseline depend on the prompt but not on the sampled answer?</span></summary><div class="ans"><p>The proof that it adds no bias takes \(b\) outside the sum over answers, which is only valid if \(b\) is the same for every answer. The prompt is fixed before sampling, so depending on it is fine.</p></div></details><details><summary><span>Which baseline does GRPO use, and what does it need in order to compute it?</span></summary><div class="ans"><p>The mean reward of a group of samples for the same prompt. It needs several samples per prompt.</p></div></details><details><summary><span>A prompt has pass rate \(p = 0.2\) and 0/1 rewards. Compare the mean squared advantage with a batch-mean baseline of 0.5 and with the prompt's own pass rate as baseline. What advantage does a correct answer get in each case?</span></summary><div class="ans"><p>\(p(1-p) + (p-b)^2\): with \(b = 0.5\), \(0.16 + 0.09 = 0.25\); with \(b = 0.2\), \(0.16 + 0 = 0.16\). A correct answer gets \(+0.5\) with the batch mean and \(+0.8\) with the per-prompt baseline: the rarer the success, the larger its push.</p></div></details><details><summary><span>A group of \(G = 4\) answers has rewards \((1, 0, 0, 0)\). Compute the group-mean advantages and the leave-one-out advantages. How are they related?</span></summary><div class="ans"><p>Group mean 0.25: advantages \((0.75,\ -0.25,\ -0.25,\ -0.25)\). Leave-one-out: the correct answer's baseline is the mean of three zeros, so \(1 - 0 = 1\); each wrong answer's baseline is \(1/3\), so \(-0.333\). Every group-mean advantage is the leave-one-out one times \((G-1)/G = 0.75\), so the group mean only rescales the unbiased gradient.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Ronald J. Williams (1992). <a href="https://doi.org/10.1007/BF00992696">Simple statistical gradient-following algorithms for connectionist reinforcement learning</a>. Machine Learning, 8(3&ndash;4), 229&ndash;256.</li><li id="ref-2">Evan Greensmith, Peter L. Bartlett and Jonathan Baxter (2004). <a href="https://www.jmlr.org/papers/v5/greensmith04a.html">Variance Reduction Techniques for Gradient Estimates in Reinforcement Learning</a>. Journal of Machine Learning Research, 5, 1471&ndash;1530.</li><li id="ref-3">Lex Weaver and Nigel Tao (2013). <a href="https://arxiv.org/abs/1301.2315">The Optimal Reward Baseline for Gradient-Based Reinforcement Learning</a>. arXiv:1301.2315.</li><li id="ref-4">John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov (2017). <a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a>. arXiv:1707.06347.</li><li id="ref-5">Long Ouyang, Jeff Wu, Xu Jiang, et al. (2022). <a href="https://arxiv.org/abs/2203.02155">Training language models to follow instructions with human feedback</a>. arXiv:2203.02155.</li><li id="ref-6">Zhihong Shao, Peiyi Wang, Qihao Zhu, et al. (2024). <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. arXiv:2402.03300.</li><li id="ref-7">Arash Ahmadian, Chris Cremer, Matthias Gallé, et al. (2024). <a href="https://arxiv.org/abs/2402.14740">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. arXiv:2402.14740.</li><li id="ref-8">Yufeng Yuan, Yu Yue, Ruofei Zhu, Tiantian Fan and Lin Yan (2025). <a href="https://arxiv.org/abs/2503.01491">What's Behind PPO's Collapse in Long-CoT? Value Optimization Holds the Secret</a>. arXiv:2503.01491.</li><li id="ref-9">Chengjun Pan, Shichun Liu, Jiahang Lin, et al. (2026). <a href="https://arxiv.org/abs/2604.19485">EVPO: Explained Variance Policy Optimization for Adaptive Critic Utilization in LLM Post-Training</a>. arXiv:2604.19485.</li><li id="ref-10">Yu Yue, Yufeng Yuan, Qiying Yu, et al. (2025). <a href="https://arxiv.org/abs/2504.05118">VAPO: Efficient and Reliable Reinforcement Learning for Advanced Reasoning Tasks</a>. arXiv:2504.05118.</li><li id="ref-11">Zikang Shan, Han Zhong, Liwei Wang and Li Zhao (2026). <a href="https://arxiv.org/abs/2604.10701">Bringing Value Models Back: Generative Critics for Value Modeling in LLM Reinforcement Learning</a>. arXiv:2604.10701.</li><li id="ref-12">Hu Wang, Congbo Ma, Ian Reid and Mohammad Yaqub (2025). <a href="https://arxiv.org/abs/2505.07527">Kalman Filter Enhanced GRPO for Reinforcement Learning-Based Language Model Reasoning</a>. arXiv:2505.07527.</li><li id="ref-13">Jian Hu, Jason Klein Liu, Haotian Xu and Wei Shen (2025). <a href="https://arxiv.org/abs/2501.03262">REINFORCE++: Stabilizing Critic-Free Policy Optimization with Global Advantage Normalization</a>. arXiv:2501.03262.</li><li id="ref-14">Shijin Gong, Erhan Xu, Kai Ye, Giulia Livieri, Francesco Quinzan and Chengchun Shi (2026). <a href="https://arxiv.org/abs/2605.27293">BASIS: Batchwise Advantage Estimation from Single-Rollout Information Sharing for LLM Reasoning</a>. arXiv:2605.27293.</li><li id="ref-15">Kianté Brantley, Mingyu Chen, Zhaolin Gao, et al. (2025). <a href="https://arxiv.org/abs/2505.20686">Accelerating RL for LLM Reasoning with Optimal Advantage Regression</a>. arXiv:2505.20686.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="03-policy-gradient.html"><small>&larr; Previous</small>The policy gradient, from scratch</a><a class="next" href="05-trust-regions.html"><small>Next &rarr;</small>Trust regions: clipping and KL</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

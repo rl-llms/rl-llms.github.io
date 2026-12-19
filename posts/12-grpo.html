@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRPO, step by step | Field notes on RL for LLMs</title>
+<meta name="description" content="The reference algorithm of the reasoning era, worked through on eight sampled answers.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 3 &middot; Verifiable rewards</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html" class="here" aria-current="page"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 3 &middot; Post 12 of 30</div><h1>GRPO, step by step</h1><p class="lede">The reference algorithm of the reasoning era, worked through on eight sampled answers.</p><div class="meta"><span>12 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="12-grpo" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="Eight sheets in a row, some ticked and some crossed, with an average line"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="160" cy="140" rx="120" ry="60" transform="rotate(0 160 140)"/><ellipse class="wash w-ochre" cx="350" cy="160" rx="100" ry="55" transform="rotate(0 350 160)"/></g><g filter="url(#pw-ink)"><rect class="ink" x="30" y="74" width="42" height="54" rx="3"/><path class="ink thin" d="M37 87 q7 -3 14 0 t14 0"/><path class="ink thin" d="M37 97 q7 -3 14 0 t14 0"/><g transform="translate(62 116) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><rect class="ink" x="84" y="96" width="42" height="54" rx="3"/><path class="ink thin" d="M91 109 q7 -3 14 0 t14 0"/><path class="ink thin" d="M91 119 q7 -3 14 0 t14 0"/><g transform="translate(115 138) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><rect class="ink" x="138" y="96" width="42" height="54" rx="3"/><path class="ink thin" d="M145 109 q7 -3 14 0 t14 0"/><path class="ink thin" d="M145 119 q7 -3 14 0 t14 0"/><g transform="translate(169 138) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><rect class="ink" x="192" y="74" width="42" height="54" rx="3"/><path class="ink thin" d="M199 87 q7 -3 14 0 t14 0"/><path class="ink thin" d="M199 97 q7 -3 14 0 t14 0"/><g transform="translate(224 116) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><rect class="ink" x="246" y="96" width="42" height="54" rx="3"/><path class="ink thin" d="M253 109 q7 -3 14 0 t14 0"/><path class="ink thin" d="M253 119 q7 -3 14 0 t14 0"/><g transform="translate(277 138) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><rect class="ink" x="300" y="96" width="42" height="54" rx="3"/><path class="ink thin" d="M307 109 q7 -3 14 0 t14 0"/><path class="ink thin" d="M307 119 q7 -3 14 0 t14 0"/><g transform="translate(331 138) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><rect class="ink" x="354" y="96" width="42" height="54" rx="3"/><path class="ink thin" d="M361 109 q7 -3 14 0 t14 0"/><path class="ink thin" d="M361 119 q7 -3 14 0 t14 0"/><g transform="translate(385 138) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><rect class="ink" x="408" y="74" width="42" height="54" rx="3"/><path class="ink thin" d="M415 87 q7 -3 14 0 t14 0"/><path class="ink thin" d="M415 97 q7 -3 14 0 t14 0"/><g transform="translate(440 116) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><path class="ink thin" stroke-dasharray="6 7" d="M20 112 L460 112"/><text x="240" y="196" text-anchor="middle" class="">group mean</text><path class="ink thin" d="M240 178 L240 120 M236.1 128.1 L240 120 L243.9 128.1"/><path class="ink thin" d="M18 236 Q150 229 250 234 T462 236"/></g></svg></div><figcaption>graded against your siblings</figcaption></figure><h2>The idea</h2>
+<p>Ask the model the same question eight times. Mark each answer. Reinforce the answers that beat the group's average and discourage the ones below it. That is Group Relative Policy Optimization (GRPO).<sup class="cite">[<a href="#ref-1">1</a>]</sup> It is PPO from <a href="05-trust-regions.html">post 05</a> with the baseline from <a href="04-baselines.html">post 04</a> computed from siblings instead of a critic network.</p>
+
+<h2>One training step</h2>
+<ol>
+<li>Take a prompt \(x\). Sample a group of \(G\) responses \(y_1, \dots, y_G\) from the current policy.</li>
+<li>Score each one: \(R_1, \dots, R_G\).</li>
+<li>Standardise within the group to get advantages.</li>
+<li>Apply the clipped objective to every token of every response, each token inheriting its response's advantage.</li>
+</ol>
+<p>Step 3 is the part that is new:</p>
+<div class="eq">$$\hat{A}_i = \frac{R_i - \operatorname{mean}(R_1, \dots, R_G)}{\operatorname{std}(R_1, \dots, R_G)}$$</div>
+<p>And the full objective, with \(\rho_{i,t}\) the importance ratio of token \(t\) in response \(i\):</p>
+<div class="eq">$$\mathcal{J}_\text{GRPO}(\theta) = \mathbb{E}\left[\frac{1}{G}\sum_{i=1}^{G} \frac{1}{|y_i|}\sum_{t=1}^{|y_i|} \min\Big(\rho_{i,t}\, \hat{A}_i,\ \operatorname{clip}(\rho_{i,t},\, 1-\epsilon,\, 1+\epsilon)\, \hat{A}_i\Big)\right]$$</div>
+<p>There is no value network anywhere in it. Keep an eye on the two normalising terms, the \(\operatorname{std}\) in the advantage and the \(1/|y_i|\) in the objective. Each gets a post of its own.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 366" role="img" aria-label="One GRPO step. A frozen copy of the policy samples G answers to one prompt. A verifier scores them and the scores are standardised inside the group. The trained policy and the frozen reference re-score the same tokens. The clipped surrogate minus a KL term gives the loss, and a few gradient steps update the weights."><g filter="url(#pw-ink)"><rect class="b paper " x="16" y="30" width="120" height="60" rx="8"/><rect class="b indigo " x="158" y="30" width="120" height="60" rx="8"/><rect class="b paper " x="300" y="30" width="120" height="60" rx="8"/><rect class="b madder " x="442" y="30" width="120" height="60" rx="8"/><rect class="b ochre " x="584" y="30" width="120" height="60" rx="8"/><path class="a" d="M136 60 L158 60" marker-end="url(#dg-arrow)"/><path class="a" d="M278 60 L300 60" marker-end="url(#dg-arrow)"/><path class="a" d="M420 60 L442 60" marker-end="url(#dg-arrow)"/><path class="a" d="M562 60 L584 60" marker-end="url(#dg-arrow)"/><rect class="b dash" x="16" y="140" width="360" height="130" rx="12"/><rect class="b paper " x="30" y="172" width="160" height="64" rx="8"/><rect class="b indigo " x="204" y="172" width="160" height="64" rx="8"/><path class="a" d="M340 90 L340 140" marker-end="url(#dg-arrow)"/><rect class="b ochre " x="420" y="156" width="284" height="92" rx="8"/><path class="a" d="M644 90 L644 156" marker-end="url(#dg-arrow)"/><path class="a" d="M376 204 L420 204" marker-end="url(#dg-arrow)"/><rect class="b sage " x="420" y="290" width="284" height="52" rx="8"/><path class="a" d="M562 244 L562 290" marker-end="url(#dg-arrow)"/><path class="a dash" d="M420 316 L284 316 L284 236" marker-end="url(#dg-arrow)"/></g><g><text x="76.0" y="56.5" text-anchor="middle">prompt x</text><text x="76.0" y="75.5" text-anchor="middle" class="s">one question</text><text x="218.0" y="56.5" text-anchor="middle">old policy</text><text x="218.0" y="75.5" text-anchor="middle" class="s">samples G answers</text><text x="360.0" y="56.5" text-anchor="middle">G responses</text><text x="360.0" y="75.5" text-anchor="middle" class="s">tokens: [G, T]</text><text x="502.0" y="56.5" text-anchor="middle">verifier</text><text x="502.0" y="75.5" text-anchor="middle" class="s">rewards R: [G]</text><text x="644.0" y="56.5" text-anchor="middle">standardise</text><text x="644.0" y="75.5" text-anchor="middle" class="s">Â = (R − mean)/std</text><text x="28" y="160.5" text-anchor="start" class="s">re-score the same tokens</text><text x="110.0" y="200.5" text-anchor="middle">reference, frozen</text><text x="110.0" y="219.5" text-anchor="middle" class="s">log πref: [G, T]</text><text x="284.0" y="200.5" text-anchor="middle">policy πθ, trained</text><text x="284.0" y="219.5" text-anchor="middle" class="s">log πθ: [G, T]</text><text x="366.0" y="111.5" text-anchor="middle" class="s">tokens</text><text x="562" y="186.5" text-anchor="middle">clipped surrogate − β · KL</text><text x="562" y="210.5" text-anchor="middle" class="s">ratio ρ = πθ / πθold per token</text><text x="562" y="226.5" text-anchor="middle" class="s">Âᵢ shared by every token of yᵢ</text><text x="656.0" y="119.5" text-anchor="middle" class="s">Â</text><text x="562.0" y="312.5" text-anchor="middle">update θ</text><text x="562.0" y="331.5" text-anchor="middle" class="s">μ gradient steps on this batch</text><text x="352" y="310.5" text-anchor="middle" class="s">new θ</text><text x="150" y="304.5" text-anchor="middle" class="s">after μ steps: θold ← θ,</text><text x="150" y="322.5" text-anchor="middle" class="s">and the next batch is sampled</text></g></svg><figcaption>one GRPO step, with the shape of what flows along each arrow</figcaption></figure>
+<p>The figure adds two things the formula hides. The answers are sampled by \(\pi_{\theta_\text{old}}\), a frozen copy of the weights taken when the batch was drawn, and the ratio \(\rho_{i,t} = \pi_\theta(y_{i,t} \mid x, y_{i,&lt;t}) / \pi_{\theta_\text{old}}(y_{i,t} \mid x, y_{i,&lt;t})\) compares the weights being trained with that copy. And a third model, the frozen reference \(\pi_\text{ref}\), appears in the published objective through a KL term that the formula above leaves out. Both get a section below.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Eight answers to one maths problem. Three are right and five are wrong, so the rewards are \((1,0,0,1,0,0,0,1)\).</p>
+<p>Mean: \(3/8 = 0.375\). Standard deviation: \(\sqrt{0.375 \times 0.625} = 0.484\).</p>
+<p>Advantage of each correct answer: \((1 - 0.375)/0.484 = +1.29\).</p>
+<p>Advantage of each wrong answer: \((0 - 0.375)/0.484 = -0.77\).</p>
+<p>Check: \(3 \times 1.29 + 5 \times (-0.77) \approx 0\). Advantages always sum to zero within a group, so the update moves probability between answers without inflating everything.</p></div>
+
+<div data-widget="grpo"></div>
+<h2>Where the gradient goes</h2>
+<p>On the first gradient step after sampling, \(\pi_\theta\) and \(\pi_{\theta_\text{old}}\) are the same weights, so every \(\rho_{i,t}\) is exactly 1 and the clip does nothing. The gradient of the objective is then</p>
+<div class="eq">$$\nabla_\theta \mathcal{J}_\text{GRPO} = \frac{1}{G}\sum_{i=1}^{G} \hat{A}_i \cdot \frac{1}{|y_i|}\sum_{t=1}^{|y_i|} \nabla_\theta \log \pi_\theta(y_{i,t} \mid x, y_{i,&lt;t})$$</div>
+<p>In words: for each answer, take the average gradient of its tokens' log-probabilities, and weight it by that answer's advantage. This is the REINFORCE estimator of <a href="03-policy-gradient.html">post 03</a> with the baseline of <a href="04-baselines.html">post 04</a>, computed from siblings.</p>
+<p>With rewards of 0 or 1 the advantages have a closed form. Let \(k\) of the \(G\) answers pass and write \(p = k/G\) for the group's pass rate. The mean reward is \(p\) and the standard deviation is \(\sqrt{p(1-p)}\), so</p>
+<div class="eq">$$\hat{A}_\text{pass} = \frac{1-p}{\sqrt{p(1-p)}} = \sqrt{\frac{1-p}{p}}, \qquad \hat{A}_\text{fail} = \frac{-p}{\sqrt{p(1-p)}} = -\sqrt{\frac{p}{1-p}}$$</div>
+<p>The table works this out for a group of eight. The last column is the total advantage given to the passing answers, \(k \cdot \hat{A}_\text{pass}\).</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Passes \(k\) of 8</th><th>\(\hat{A}\) of each pass</th><th>\(\hat{A}\) of each fail</th><th>Total on passes = total on fails</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>+2.65</td><td>−0.38</td><td>2.65</td></tr>
+<tr><td>2</td><td>+1.73</td><td>−0.58</td><td>3.46</td></tr>
+<tr><td>3</td><td>+1.29</td><td>−0.77</td><td>3.87</td></tr>
+<tr><td>4</td><td>+1.00</td><td>−1.00</td><td>4.00</td></tr>
+<tr><td>5</td><td>+0.77</td><td>−1.29</td><td>3.87</td></tr>
+<tr><td>6</td><td>+0.58</td><td>−1.73</td><td>3.46</td></tr>
+<tr><td>7</td><td>+0.38</td><td>−2.65</td><td>2.65</td></tr>
+</tbody></table></div>
+<p>Three things are visible. First, rarity is rewarded. A single lucky pass gets +2.65, seven times the size of each fail's −0.38, so one success in eight is enough to move the model. Second, every row is balanced: the passes are pushed up with exactly as much total weight as the fails are pushed down, because \(k\sqrt{(1-p)/p} = (G-k)\sqrt{p/(1-p)} = G\sqrt{p(1-p)}\). The update is a contrast between the group's good and bad answers, not a general lift. Third, that total, \(G\) times the standard deviation, is largest for an even split and zero for a group that agrees, which is the dead group of <a href="11-rlvr.html">post 11</a>. Without the division by the standard deviation the total would be \(G\,p(1-p)\), so the division gives lopsided groups relatively more weight. Whether it should is the question of <a href="14-length-bias.html">post 14</a>.</p>
+<p>A 2025 analysis reaches the same picture from the other side: for binary rewards, GRPO's normalisation turns the objective into a weighted contrastive loss between samples from the previous policy.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+
+<h2>The KL term the formula above leaves out</h2>
+<p>The objective as published in DeepSeekMath has one more term inside the sum over tokens: \(-\beta\, \mathbb{D}_\text{KL}\big[\pi_\theta \,\|\, \pi_\text{ref}\big]\).<sup class="cite">[<a href="#ref-1">1</a>]</sup> Here \(\pi_\text{ref}\) is the reference policy, usually the model RL started from, and \(\beta\) sets how hard the policy is held near it. The KL divergence is not computed over the whole vocabulary. It is estimated on each sampled token with</p>
+<div class="eq">$$\mathbb{D}_\text{KL} \approx r_{i,t} - \log r_{i,t} - 1, \qquad r_{i,t} = \frac{\pi_\text{ref}(y_{i,t} \mid x, y_{i,&lt;t})}{\pi_\theta(y_{i,t} \mid x, y_{i,&lt;t})}$$</div>
+<p>This is often called the k3 estimator. Since \(r - \log r - 1 \ge 0\) for every positive \(r\), with equality only at \(r = 1\), each token's estimate is non-negative, which the paper notes. It is also unbiased when tokens are drawn from \(\pi_\theta\): the expected value of \(r - 1\) is \(\sum \pi_\text{ref} - 1 = 0\), and the expected value of \(-\log r\) is the KL divergence itself. Its gradient is \((1 - r_{i,t})\,\nabla_\theta \log \pi_\theta(y_{i,t})\), so a token the policy has made more likely than the reference did (\(r &lt; 1\)) is pulled back in proportion to \(1 - r\).</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>A token has probability 0.5 under the policy and 0.4 under the reference, so \(r = 0.8\).</p>
+<p>The k3 estimate is \(0.8 - \ln 0.8 - 1 = 0.8 + 0.223 - 1 = 0.023\). The plain log-ratio \(\log(\pi_\theta/\pi_\text{ref}) = \ln 1.25 = 0.223\) is another unbiased estimate of the same quantity, but it can be negative on other tokens.</p>
+<p>The pull on this token is \(\beta(1 - r)\). With DeepSeekMath's \(\beta = 0.04\) it is \(0.04 \times 0.2 = 0.008\), against an advantage of the order of 1 from the table above. The KL term is a slow tether, not a wall.</p></div>
+<p>Where the term goes matters. Classic RLHF with PPO subtracts a per-token KL penalty from the reward (<a href="07-rlhf.html">post 07</a>). GRPO adds it to the loss instead, which the DeepSeekMath authors chose to avoid complicating the advantage.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The DeepSeek-R1 report adds a second reason: a penalty inside the reward is summed over the whole answer, so it may implicitly penalise length and stop responses from growing. The same report replaced the reference with the latest policy every 400 steps, because over thousands of steps the policy drifts far from where it began.<sup class="cite">[<a href="#ref-3">3</a>]</sup> DAPO went further and removed the KL term, arguing that a long-reasoning model is expected to move far from its starting point (<a href="13-dead-groups-entropy.html">post 13</a>).<sup class="cite">[<a href="#ref-4">4</a>]</sup> A 2025 analysis showed that the k3 penalty is exactly an unnormalised KL divergence, and that GRPO's KL term has an importance-weighting mismatch when the samples come from an older policy, which it corrects.<sup class="cite">[<a href="#ref-5">5</a>]</sup></p>
+
+<h2>Why it took over</h2>
+<ul>
+<li><strong>Less memory.</strong> No critic means one large model in training instead of two, with no value model's weights, gradients and optimiser state.</li>
+<li><strong>A baseline that knows the prompt.</strong> Siblings share a prompt, so the group mean already accounts for how hard that prompt is. A critic has to learn this.</li>
+<li><strong>A natural fit for verifiers.</strong> Binary rewards are awkward targets for a value network and trivial to average.</li>
+</ul>
+<h2>Two models fewer than PPO</h2>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 286" role="img" aria-label="Two rows of four boxes: the models PPO keeps in memory and the ones GRPO keeps. PPO has a trained policy, a trained value model of similar size, a frozen reward model and a frozen reference. GRPO replaces the value model with plain group statistics, and its reward is often a program."><g filter="url(#pw-ink)"><rect class="b dash" x="10" y="10" width="700" height="122" rx="12"/><rect class="b dash" x="10" y="152" width="700" height="122" rx="12"/><rect class="b indigo " x="26" y="48" width="156" height="62" rx="8"/><rect class="b madder " x="198" y="48" width="156" height="62" rx="8"/><rect class="b paper " x="370" y="48" width="156" height="62" rx="8"/><rect class="b paper " x="542" y="48" width="156" height="62" rx="8"/><rect class="b indigo " x="26" y="190" width="156" height="62" rx="8"/><rect class="b sage " x="198" y="190" width="156" height="62" rx="8"/><rect class="b paper " x="370" y="190" width="156" height="62" rx="8"/><rect class="b paper " x="542" y="190" width="156" height="62" rx="8"/></g><g><text x="22" y="30.5" text-anchor="start" class="s">PPO in RLHF: advantage from GAE, which needs a value for every token</text><text x="22" y="172.5" text-anchor="start" class="s">GRPO: advantage from the other answers in the group</text><text x="104.0" y="75.5" text-anchor="middle">policy πθ</text><text x="104.0" y="94.5" text-anchor="middle" class="s">trained</text><text x="276.0" y="75.5" text-anchor="middle">value model V</text><text x="276.0" y="94.5" text-anchor="middle" class="s">trained, policy-sized</text><text x="448.0" y="75.5" text-anchor="middle">reward model</text><text x="448.0" y="94.5" text-anchor="middle" class="s">frozen</text><text x="620.0" y="75.5" text-anchor="middle">reference πref</text><text x="620.0" y="94.5" text-anchor="middle" class="s">frozen</text><text x="104.0" y="217.5" text-anchor="middle">policy πθ</text><text x="104.0" y="236.5" text-anchor="middle" class="s">trained</text><text x="276.0" y="217.5" text-anchor="middle">group statistics</text><text x="276.0" y="236.5" text-anchor="middle" class="s">mean and std, no weights</text><text x="448.0" y="217.5" text-anchor="middle">verifier</text><text x="448.0" y="236.5" text-anchor="middle" class="s">a program, or frozen</text><text x="620.0" y="217.5" text-anchor="middle">reference πref</text><text x="620.0" y="236.5" text-anchor="middle" class="s">frozen, optional</text></g></svg><figcaption>what each method keeps in memory: GRPO drops the one model that must be trained alongside the policy</figcaption></figure>
+<p>PPO as used in RLHF keeps four models: the policy and a value model, both trained, plus a frozen reward model and a frozen reference. The value model is usually about the size of the policy, and it has to predict the final reward from every prefix of an answer. The DeepSeek-R1 report argues that this is hard when only the final outcome is scored, and harder still for long chains of thought, where the model may revise or contradict what it wrote earlier.<sup class="cite">[<a href="#ref-3">3</a>]</sup> GRPO replaces the value model with two numbers per prompt. With a rule-based verifier the reward model becomes a program too, and if the KL term is dropped the reference goes as well, leaving one network in training memory.</p>
+<p>The critic is not useless, only costly to get right. The same report compares PPO and GRPO on the MATH benchmark with DeepSeek-Coder-V2-Lite, a mixture-of-experts model with 16B parameters of which 2.4B are active. With the GAE coefficient \(\lambda = 0.95\), the default in most open-source PPO code, PPO did considerably worse than GRPO. With \(\lambda = 1.0\) it came close to GRPO.<sup class="cite">[<a href="#ref-3">3</a>]</sup> At \(\lambda = 1\), with no discounting, GAE gives each token the final reward minus the value model's estimate at that token, so the value model serves only as a baseline (<a href="23-credit-assignment.html">post 23</a>). GRPO gives each token the final reward minus the group mean, a baseline that needs no network.</p>
+
+<h2>How big a group</h2>
+<p>A group teaches only if its answers disagree. If a prompt is solved with probability \(p\), a group of \(G\) independent answers is all-pass or all-fail with probability \(p^G + (1-p)^G\). Its advantages are then all zero and its rollouts are wasted.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Pass rate \(p\)</th><th>\(G = 2\)</th><th>\(G = 4\)</th><th>\(G = 8\)</th><th>\(G = 16\)</th><th>\(G = 64\)</th></tr></thead>
+<tbody>
+<tr><td>0.05</td><td>0.905</td><td>0.815</td><td>0.663</td><td>0.440</td><td>0.038</td></tr>
+<tr><td>0.1 or 0.9</td><td>0.820</td><td>0.656</td><td>0.430</td><td>0.185</td><td>0.001</td></tr>
+<tr><td>0.2 or 0.8</td><td>0.680</td><td>0.411</td><td>0.168</td><td>0.028</td><td>&lt;0.001</td></tr>
+<tr><td>0.5</td><td>0.500</td><td>0.125</td><td>0.008</td><td>&lt;0.001</td><td>&lt;0.001</td></tr>
+</tbody></table></div>
+<p>Read a row as the share of groups that produce no gradient. For a prompt the model solves one time in ten, a group of 8 is dead 43% of the time and a group of 16 is dead 19% of the time. Doubling \(G\) doubles the cost of generation (<a href="26-engineering.html">post 26</a> covers where the time goes), so the choice is a budget question. Hard prompts need large groups or a curriculum (<a href="24-curriculum.html">post 24</a>). Easy prompts give little signal at any size.</p>
+<p>The group mean also contains the answer being judged. With \(G = 2\) and one pass, the pass is compared with a mean that is half itself. Leave-one-out baselines, which exclude the answer from its own baseline, are the subject of <a href="17-simpler-branch.html">post 17</a>. The two DeepSeek papers used \(G = 64\) for DeepSeekMath and \(G = 16\) for DeepSeek-R1-Zero.<sup class="cite">[<a href="#ref-1">1</a>, <a href="#ref-3">3</a>]</sup> Recent work, below, has pushed \(G\) much lower.</p>
+
+<h2>One update per batch, or many</h2>
+<p>The ratio and the clip exist so that one batch of samples can serve several gradient steps (<a href="05-trust-regions.html">post 05</a>). How much they matter depends on how many steps a batch serves, and the two DeepSeek papers made opposite choices.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Setting</th><th>DeepSeekMath-RL 7B</th><th>DeepSeek-R1-Zero</th></tr></thead>
+<tbody>
+<tr><td>Group size \(G\)</td><td>64</td><td>16</td></tr>
+<tr><td>Learning rate</td><td>\(1 \times 10^{-6}\)</td><td>\(3 \times 10^{-6}\)</td></tr>
+<tr><td>KL coefficient \(\beta\)</td><td>0.04</td><td>0.001</td></tr>
+<tr><td>Maximum answer length</td><td>1,024 tokens</td><td>32,768 tokens, 65,536 after step 8.2k</td></tr>
+<tr><td>Training batch</td><td>1,024</td><td>512 answers: 32 questions × 16</td></tr>
+<tr><td>Gradient steps per batch of samples</td><td>1</td><td>16: 8,192 answers split into 16 mini-batches, one pass</td></tr>
+<tr><td>Reference model</td><td>Fixed within an iteration</td><td>Replaced by the policy every 400 steps</td></tr>
+</tbody></table></div>
+<p>Sources: DeepSeekMath<sup class="cite">[<a href="#ref-1">1</a>]</sup> and the DeepSeek-R1 report.<sup class="cite">[<a href="#ref-3">3</a>]</sup> With one update per batch, as in DeepSeekMath, every ratio is 1 when the gradient is taken and the clip never acts. That GRPO is REINFORCE with a standardised group baseline and a KL term. DeepSeek-R1-Zero sampled 8,192 answers at a time and took 16 steps on them, so the last mini-batch was 15 updates old and the ratio carried real weight. Its 10,400 steps were therefore 650 rounds of generation. For the first RL stage of DeepSeek-R1 the report sets the clip range \(\epsilon\) to 10, far wider than PPO's usual 0.2, and says that a lower value can truncate the gradients of a significant number of tokens and degrade performance, while a higher one may cause instability.<sup class="cite">[<a href="#ref-3">3</a>]</sup> <a href="27-stale-samples.html">post 27</a> covers how far samples can be reused.</p>
+
+<h2>In code</h2>
+<p>The step above, run for real: one prompt, a group of eight answers from the 135M chat model, a regular-expression verifier, standardised advantages, then three clipped updates on the same batch. The names follow the formula. Before training it checks that the trainer's log-probabilities agree with the sampler's, because the ratio \(\rho_{i,t}\) only starts at 1 if they do.</p>
+<pre class="code"><code><span class="k">import</span> re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+policy = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+opt = torch.optim.AdamW(policy.parameters(), lr=3e-6)
+G, eps, K = 8, 0.2, 3                    <span class="c"># group size, clip range, updates on this batch</span>
+
+<span class="k">def</span> verifier(text):                      <span class="c"># reward 1 if the last number written is 12</span>
+    nums = re.findall(<span class="s">r"\d+"</span>, text)
+    <span class="k">return</span> float(bool(nums) <span class="k">and</span> nums[-1] == <span class="s">"12"</span>)
+
+<span class="c"># 1. Sample a group: G responses to one prompt x from the current policy.</span>
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 7 + 5? Reply with the number only."</span>}]
+x = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+gen = policy.generate(x, do_sample=<span class="k">True</span>, temperature=1.0, top_k=0, max_new_tokens=12,
+                      num_return_sequences=G, pad_token_id=tok.pad_token_id,
+                      output_logits=<span class="k">True</span>, return_dict_in_generate=<span class="k">True</span>)
+y = gen.sequences[:, x.shape[1]:]        <span class="c"># [G, T] sampled tokens, padded after the end token</span>
+eos = (y == tok.eos_token_id).long()
+mask = (eos.cumsum(1) - eos == 0).float()            <span class="c"># 1 up to and including the first end</span>
+
+<span class="k">def</span> logp():                              <span class="c"># log pi(y_t | x, y_&lt;t) for every token: [G, T]</span>
+    logits = policy(gen.sequences).logits[:, x.shape[1] - 1:-1]
+    <span class="k">return</span> logits.log_softmax(-1).gather(-1, y[..., <span class="k">None</span>]).squeeze(-1)
+
+<span class="c"># 2. Verify each response. 3. Standardise the rewards inside the group.</span>
+text = [tok.decode(r, skip_special_tokens=<span class="k">True</span>) <span class="k">for</span> r <span class="k">in</span> y]
+R = torch.tensor([verifier(t) <span class="k">for</span> t <span class="k">in</span> text])
+A = (R - R.mean()) / (R.std(correction=0) + 1e-6)
+<span class="c"># 4. Old log-probabilities: one frozen forward pass. It must agree with the sampler.</span>
+<span class="k">with</span> torch.no_grad():
+    old_logp = logp()
+sampler = torch.stack(gen.logits, 1).log_softmax(-1).gather(-1, y[..., <span class="k">None</span>]).squeeze(-1)
+<span class="k">assert</span> torch.allclose(old_logp * mask, sampler * mask, atol=1e-3)
+print(<span class="s">"fail: %r   pass: %r"</span> % (text[0], text[3]))
+print(<span class="s">"R"</span>, R.int().tolist(), <span class="s">"mean %.3f std %.3f"</span> % (R.mean(), R.std(correction=0)))
+print(<span class="s">"A: pass %+.2f, fail %+.2f, sum %.4f"</span> % (A.max(), A.min(), A.sum()))
+
+<span class="k">for</span> k <span class="k">in</span> range(K):                       <span class="c"># 5. ratio  6. clipped loss  7. update</span>
+    ratio = (logp() - old_logp).exp()    <span class="c"># rho_{i,t}: exactly 1 until the weights move</span>
+    a = A[:, <span class="k">None</span>]                       <span class="c"># every token inherits its response's advantage</span>
+    surr = torch.min(ratio * a, ratio.clamp(1 - eps, 1 + eps) * a)
+    loss = -((surr * mask).sum(1) / mask.sum(1)).mean()    <span class="c"># 1/|y_i| inside, 1/G outside</span>
+    cut = (((ratio &gt; 1 + eps) &amp; (a &gt; 0)) | ((ratio &lt; 1 - eps) &amp; (a &lt; 0))) * mask
+    d = (ratio.log() * mask).sum(1)      <span class="c"># change in each response's log-probability</span>
+    print(<span class="s">"update %d: loss %.4f  ratio %.2f to %.2f  clipped %4.1f%%  log-prob: pass %+.2f"</span>
+          <span class="s">" fail %+.2f"</span> % (k + 1, abs(loss), ratio[mask &gt; 0].min(), ratio[mask &gt; 0].max(),
+                           100 * cut.sum() / mask.sum(), d[R == 1].mean(), d[R == 0].mean()))
+    loss.backward(); opt.step(); opt.zero_grad()
+</code></pre><pre class="out"><code>fail: 'The answer to this question is "5".'   pass: '7 + 5 = 12'
+R [0, 1, 1, 1, 1, 0, 0, 1] mean 0.625 std 0.484
+A: pass +0.77, fail -1.29, sum 0.0000
+update 1: loss 0.0000  ratio 1.00 to 1.00  clipped  0.0%  log-prob: pass +0.00 fail +0.00
+update 2: loss 0.0426  ratio 0.31 to 1.30  clipped  6.7%  log-prob: pass +0.36 fail -1.06
+update 3: loss 0.0686  ratio 0.17 to 1.49  clipped 15.7%  log-prob: pass +0.66 fail -1.99</code></pre>
+<p>Five of the eight answers passed, so the mean is 0.625, the standard deviation 0.484 and the advantages +0.77 and −1.29: the mirror image of the worked example above, summing to zero. Update 1 prints every ratio at exactly 1.00 and nothing clipped. This is the single-update setting of DeepSeekMath, plain REINFORCE with a group baseline. Its loss prints as zero, because with all ratios at 1 the loss is minus the mean advantage, but its gradient is not zero. One step later the passing answers' log-probability has risen by 0.36 on average and the failing answers' has fallen by 1.06. The ratios now span 0.31 to 1.30 and 6.7% of tokens are clipped. After two steps they span 0.17 to 1.49 and 15.7% of tokens are clipped, which means those tokens no longer contribute any gradient. A learning rate of \(3 \times 10^{-6}\) moves this small model fast on a single prompt; the clip is what stops those tokens being pushed further on a third pass over the same eight answers.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>How many answers per prompt.</strong> The usual view is that GRPO needs large groups for good statistics. A 2025 paper argues instead that what makes GRPO work is its contrastive structure, which relates it to DPO (<a href="08-dpo.html">post 08</a>), and that two answers per prompt are enough: its 2-GRPO kept 97.6% of the performance of 16-GRPO with 12.5% of the rollouts and 21% of the training time.<sup class="cite">[<a href="#ref-6">6</a>]</sup> Small groups have a specific weakness. With few rollouts, noise in the mean baseline flips the sign of some advantages. MC-GRPO replaces the mean with the median of \(G + 1\) rollouts and brings the gap between \(G = 2\) and \(G = 8\) to within 1%.<sup class="cite">[<a href="#ref-7">7</a>]</sup> A 2026 theory paper shows that GRPO's gradient is a U-statistic, that it is asymptotically equivalent to an oracle that knows the true value function, and that a universal scaling law guides the choice of group size.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Treat \(G\) as a budget setting to tune, not a constant to copy.</p>
+<p><strong>What the signal is.</strong> Read as a contrastive loss, GRPO with a KL anchor has a fixed point whose probability of success is above the reference model's: it amplifies success.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Another 2025 analysis proves that GRPO with an outcome reward is equivalent to training with a non-trivial Monte Carlo process reward model, finds a flaw when steps and rewards are imbalanced, and fixes it with a small change called \(\lambda\)-GRPO.<sup class="cite">[<a href="#ref-9">9</a>]</sup> The Insight below says GRPO cannot tell which step was clever. This result says some step-level credit is already hidden inside it.</p>
+<p><strong>Is the ratio needed at all?</strong> In fully on-policy training the ratio stays at 1, as in the first update of the code above, so a ratio-based trust region never activates. Likelihood-Gated Policy Optimization drops the old-policy likelihoods entirely. Removing the importance correction did not harm stability, removing the trust region could cause collapse, and the gated version trained about 18% faster.<sup class="cite">[<a href="#ref-10">10</a>]</sup> In the other direction, an off-policy version of GRPO either significantly outperformed or matched the on-policy one.<sup class="cite">[<a href="#ref-11">11</a>]</sup></p>
+<p><strong>The direct successors.</strong> Dr. GRPO found that GRPO's normalisation artificially increases response length, especially for wrong answers (<a href="14-length-bias.html">post 14</a>).<sup class="cite">[<a href="#ref-12">12</a>]</sup> DAPO kept the group but changed the clip and the sampling (<a href="13-dead-groups-entropy.html">post 13</a>).<sup class="cite">[<a href="#ref-4">4</a>]</sup> GSPO moved the ratio and the clip from tokens to whole sequences, and reports that this stabilised RL on mixture-of-experts models (<a href="16-sequence-ratios.html">post 16</a>).<sup class="cite">[<a href="#ref-13">13</a>]</sup> Each is a change to one line of the loop above, which is why GRPO remains the reference point.</p><div class="note insight"><b>Insight</b>
+<p>Every token in a response gets the same advantage. The model is told "this whole answer was above average", never "this step was the clever one". That coarseness is what keeps GRPO simple, and it is the source of the credit-assignment problems that return, much larger, with agents in <a href="23-credit-assignment.html">post 23</a>.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>GRPO is PPO with the critic replaced by the mean reward of a sampled group.</li>
+<li>Advantages are standardised per prompt and shared by all tokens of a response.</li>
+<li>Try the presets in the demo. Two of them break it, and the next two posts explain the repairs.</li></ul></div>
+<section class="quiz"><h2>Check yourself</h2><details><summary><span>All eight answers in a group are correct. What advantage does each one get?</span></summary><div class="ans"><p>Zero. The mean equals every reward, so every difference is 0. The group contributes no gradient.</p></div></details><details><summary><span>A group of four has rewards \((1,\ 0,\ 0,\ 0)\). What are the GRPO advantages?</span></summary><div class="ans"><p>Mean 0.25, standard deviation \(\sqrt{0.25 \times 0.75} = 0.433\). The correct answer gets \(0.75/0.433 = +1.73\) and each wrong one \(-0.25/0.433 = -0.58\). They sum to zero.</p></div></details><details><summary><span>What took the place of PPO's critic?</span></summary><div class="ans"><p>The mean reward of the sibling samples for the same prompt.</p></div></details><details><summary><span>A group of eight has exactly one passing answer. What advantage does the pass get, what does each fail get, and how do the totals compare?</span></summary><div class="ans"><p>\(p = 1/8\), so the pass gets \(\sqrt{(1-p)/p} = \sqrt{7} = +2.65\) and each fail gets \(-\sqrt{p/(1-p)} = -\sqrt{1/7} = -0.38\). The totals are equal: \(1 \times 2.65 = 7 \times 0.378 = 2.65\). The rare success carries the update.</p></div></details><details><summary><span>A token has probability 0.4 under the policy and 0.5 under the reference. What does the k3 estimator give, and which way does the KL term push the token?</span></summary><div class="ans"><p>\(r = 0.5/0.4 = 1.25\), so \(r - \ln r - 1 = 1.25 - 0.223 - 1 = 0.027\). The gradient factor \(1 - r = -0.25\) is negative, so the penalty raises the token's probability, back towards the reference.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Zhihong Shao, Peiyi Wang, Qihao Zhu, et al. (2024). <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. arXiv:2402.03300.</li><li id="ref-2">Youssef Mroueh (2025). <a href="https://arxiv.org/abs/2503.06639">Reinforcement Learning with Verifiable Rewards: GRPO's Effective Loss, Dynamics, and Success Amplification</a>. arXiv:2503.06639.</li><li id="ref-3">DeepSeek-AI, Daya Guo, Dejian Yang, et al. (2025). <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</a>. arXiv:2501.12948.</li><li id="ref-4">Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. (2025). <a href="https://arxiv.org/abs/2503.14476">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. arXiv:2503.14476.</li><li id="ref-5">Yifan Zhang, Yifeng Liu, Huizhuo Yuan, Yang Yuan, Quanquan Gu and Andrew Chi-Chih Yao (2025). <a href="https://arxiv.org/abs/2505.17508">On the Design of KL-Regularized Policy Gradient Algorithms for LLM Reasoning</a>. arXiv:2505.17508.</li><li id="ref-6">Yihong Wu, Liheng Ma, Lei Ding, et al. (2025). <a href="https://arxiv.org/abs/2510.00977">It Takes Two: Your GRPO Is Secretly DPO</a>. arXiv:2510.00977.</li><li id="ref-7">Youngeun Kim (2026). <a href="https://arxiv.org/abs/2601.22582">MC-GRPO: Median-Centered Group Relative Policy Optimization for Small-Rollout Reinforcement Learning</a>. arXiv:2601.22582.</li><li id="ref-8">Hongyi Zhou, Kai Ye, Erhan Xu, et al. (2026). <a href="https://arxiv.org/abs/2603.01162">Demystifying Group Relative Policy Optimization: Its Policy Gradient is a U-Statistic</a>. arXiv:2603.01162.</li><li id="ref-9">Michael Sullivan and Alexander Koller (2025). <a href="https://arxiv.org/abs/2509.21154">GRPO is Secretly a Process Reward Model</a>. arXiv:2509.21154.</li><li id="ref-10">Shuibai Zhang, Junhyuck Kim, Gyeongman Kim and Jaewoong Cho (2026). <a href="https://arxiv.org/abs/2611.15404">Is the Importance Ratio Necessary for Stable Reinforcement Learning in LLMs?</a>. arXiv:2611.15404.</li><li id="ref-11">Youssef Mroueh, Nicolas Dupuis, Brian Belgodere, et al. (2025). <a href="https://arxiv.org/abs/2505.22257">Revisiting Group Relative Policy Optimization: Insights into On-Policy and Off-Policy Training</a>. arXiv:2505.22257.</li><li id="ref-12">Zichen Liu, Changyu Chen, Wenjun Li, et al. (2025). <a href="https://arxiv.org/abs/2503.20783">Understanding R1-Zero-Like Training: A Critical Perspective</a>. arXiv:2503.20783.</li><li id="ref-13">Chujie Zheng, Shixuan Liu, Mingze Li, et al. (2025). <a href="https://arxiv.org/abs/2507.18071">Group Sequence Policy Optimization</a>. arXiv:2507.18071.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="11-rlvr.html"><small>&larr; Previous</small>RLVR: a program checks the answer</a><a class="next" href="13-dead-groups-entropy.html"><small>Next &rarr;</small>Dead groups and entropy collapse</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

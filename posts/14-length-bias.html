@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Length bias | Field notes on RL for LLMs</title>
+<meta name="description" content="One innocent-looking division makes wrong answers grow longer. Dr. GRPO removes it.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 3 &middot; Verifiable rewards</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html" class="here" aria-current="page"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 3 &middot; Post 14 of 30</div><h1>Length bias</h1><p class="lede">One innocent-looking division makes wrong answers grow longer. Dr. GRPO removes it.</p><div class="meta"><span>11 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="14-length-bias" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A short note beside a very long unrolled scroll"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="110" cy="150" rx="70" ry="60" transform="rotate(0 110 150)"/><ellipse class="wash w-madder" cx="320" cy="190" rx="130" ry="45" transform="rotate(0 320 190)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="80" y="110" width="50" height="60" rx="3"/><path class="ink thin" d="M87 123 q9 -3 18 0 t18 0"/><path class="ink thin" d="M87 133 q9 -3 18 0 t18 0"/><path class="ink thin" d="M87 143 q9 -3 18 0 t18 0"/><g transform="translate(119 158) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><path class="ink" d="M210 96 L270 96 L270 180 Q270 214 310 214 L436 214"/><path class="ink" d="M210 96 L210 180 Q210 232 262 232 L436 232 L436 214"/><circle class="ink" cx="240" cy="96" r="0.1"/><path class="ink thin" d="M220 112 q12 -3 20 0 t20 0"/><path class="ink thin" d="M220 126 q12 -3 20 0 t20 0"/><path class="ink thin" d="M220 140 q12 -3 20 0 t20 0"/><path class="ink thin" d="M220 154 q12 -3 20 0 t20 0"/><path class="ink thin" d="M220 168 q12 -3 20 0 t20 0"/><path class="ink thin" d="M286 223 q8 -3 14 0"/><path class="ink thin" d="M316 223 q8 -3 14 0"/><path class="ink thin" d="M346 223 q8 -3 14 0"/><path class="ink thin" d="M376 223 q8 -3 14 0"/><path class="ink thin" d="M406 223 q8 -3 14 0"/><g transform="translate(410 200) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><text x="105" y="196" text-anchor="middle" class="">short</text><text x="350" y="190" text-anchor="middle" class="">long</text></g></svg></div><figcaption>the long wrong answer hides in its own length</figcaption></figure><h2>A division that looks harmless</h2>
+<p>Look again at the GRPO objective. Each response's token losses are summed and then divided by that response's own length, \(1/|y_i|\). It reads like sensible normalisation: long and short responses contribute equally. It has a side effect nobody intended.</p>
+
+<h2>What the division does per token</h2>
+<p>Because of the \(1/|y_i|\), every response contributes a total weight of \(\hat{A}_i\), spread evenly over its tokens. So each token in response \(i\) is pushed with strength:</p>
+<div class="eq">$$\text{per-token weight} = \frac{\hat{A}_i}{|y_i|}$$</div>
+<p>Now take the two signs separately.</p>
+<ul>
+<li><strong>Correct answers</strong> \((\hat{A} &gt; 0)\): a short correct answer gets a bigger boost per token than a long correct one. Among right answers the model is nudged toward brevity. Reasonable.</li>
+<li><strong>Wrong answers</strong> \((\hat{A} &lt; 0)\): a long wrong answer gets a <em>smaller</em> penalty per token than a short wrong one. Among wrong answers the model is nudged toward length.</li>
+</ul>
+<p>The second effect compounds. When the model cannot solve a problem, the cheapest way to fail is to fail at length. Wrong responses grow, step after step, and token budgets go with them.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Two wrong answers in the same group, both with advantage \(-1\). One is 200 tokens long. The other rambles for 4,000.</p>
+<p>Per-token penalty on the short one: \(1/200 = 0.005\).</p>
+<p>Per-token penalty on the long one: \(1/4000 = 0.00025\).</p>
+<p>Each token of the long wrong answer is discouraged <strong>20 times less</strong>. The optimiser has been told, in effect, that padding makes mistakes cheaper.</p></div>
+
+<div data-widget="lengthbias"></div>
+
+<h2>Which objective the division climbs</h2>
+<p>The per-token picture says where the push goes. A short derivation says what the optimiser is actually maximising, and it makes the bias exact.</p>
+<p>Start from the policy-gradient identity of <a href="03-policy-gradient.html">post 03</a>. For any score \(f(y)\) that depends on the response but not directly on the weights \(\theta\),</p>
+<div class="eq">$$\nabla_\theta\, \mathbb{E}_{y \sim \pi_\theta}\big[f(y)\big] = \mathbb{E}_{y \sim \pi_\theta}\Big[f(y)\, \sum_{t=1}^{|y|} \nabla_\theta \log \pi_\theta(y_t \mid x, y_{&lt;t})\Big]$$</div>
+<p>The right-hand side is a sum over tokens, with no division by length. With \(f(y) = R(y) - b\), where \(b\) is a baseline, it is the plain policy gradient of the expected reward.</p>
+<p>Now read GRPO's estimator against this identity. Leave aside the clip and the standard deviation, and treat the group mean \(b\) as a fixed number. Each response contributes \(\frac{R_i - b}{|y_i|} \sum_t \nabla \log \pi(y_{i,t})\). That is the identity with \(f(y) = (R(y) - b)/|y|\). Length is a property of the sampled response, so the identity applies, and GRPO is an estimate of the gradient of</p>
+<div class="eq">$$\mathbb{E}_{y \sim \pi_\theta}\left[\frac{R(y) - b}{|y|}\right]$$</div>
+<p>This is not the expected reward. A correct answer has \(R - b &gt; 0\), and its term is larger when \(|y|\) is smaller. A wrong answer has \(R - b &lt; 0\), and its term rises toward zero as \(|y|\) grows. The objective really does score a long wrong answer higher than a short one.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Group mean \(b = 0.5\), rewards 0 or 1. A wrong answer of 200 tokens scores \(-0.5/200 = -0.0025\). The same mistake written out in 2,000 tokens scores \(-0.5/2{,}000 = -0.00025\).</p>
+<p>The longer version is ten times closer to zero. Climbing this objective means padding every answer you are going to get wrong.</p></div>
+<p>Dividing by a constant instead, \(f(y) = (R(y) - b)/L_\text{max}\), gives the gradient of \(\mathbb{E}[R - b] / L_\text{max}\). That is the expected reward, scaled by a number that never changes, so its gradient points the same way as the true one. This is the sense in which Dr. GRPO calls its objective unbiased.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<h2>The second bias: dividing by the group's spread</h2>
+<p>The \(\operatorname{std}\) in the advantage has a subtler effect. Groups with very low spread, which means prompts that are nearly always solved or nearly never solved, get their advantages scaled <em>up</em>. A single lucky pass among seven fails receives an advantage of 2.65 instead of 0.875. The gradient ends up weighted toward the easiest and hardest prompts and away from the informative middle.</p>
+
+<h2>The repair</h2>
+<p>Dr. GRPO removes both normalisers.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Advantages are reward minus group mean, with no division by the standard deviation. Token losses are divided by a constant, such as the maximum length, instead of by each response's own length:</p>
+<div class="eq">$$\hat{A}_i = R_i - \operatorname{mean}(R_1, \dots, R_G), \qquad \mathcal{J} = \frac{1}{G}\sum_{i=1}^{G} \frac{1}{L_\text{max}}\sum_{t=1}^{|y_i|} \min\big(\rho_{i,t}\hat{A}_i,\ \operatorname{clip}(\cdot)\,\hat{A}_i\big)$$</div>
+<p>Every token of every wrong answer now carries the same penalty, so a longer wrong answer is punished more in total, not less. Secondary sources describe the change as removing normalising terms that <a href="https://arxiv.org/abs/2512.19126">inadvertently reward verbose outputs</a><sup class="cite">[<a href="#ref-2">2</a>]</sup>.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 290" role="img" aria-label="The GRPO loss as a pipeline in two rows. Top row: rewards, minus the group mean, divided by the group standard deviation, giving the advantage. Bottom row: advantage times the clipped ratio at every token, summed over tokens, divided by the response length, averaged over the group. The two divisions are marked as the ones Dr. GRPO removes"><g filter="url(#pw-ink)"><rect class="b paper " x="16" y="30" width="130" height="56" rx="8"/><rect class="b sage " x="186" y="30" width="130" height="56" rx="8"/><rect class="b madder " x="356" y="30" width="150" height="56" rx="8"/><rect class="b indigo " x="546" y="30" width="158" height="56" rx="8"/><path class="a" d="M146 58 L184 58" marker-end="url(#dg-arrow)"/><path class="a" d="M316 58 L354 58" marker-end="url(#dg-arrow)"/><path class="a" d="M506 58 L544 58" marker-end="url(#dg-arrow)"/><path class="a" d="M625 86 L625 132" marker-end="url(#dg-arrow)"/><rect class="b  " x="546" y="134" width="158" height="66" rx="8"/><rect class="b sage " x="376" y="134" width="130" height="66" rx="8"/><rect class="b madder " x="186" y="134" width="150" height="66" rx="8"/><rect class="b sage " x="16" y="134" width="130" height="66" rx="8"/><path class="a" d="M546 167 L508 167" marker-end="url(#dg-arrow)"/><path class="a" d="M376 167 L338 167" marker-end="url(#dg-arrow)"/><path class="a" d="M186 167 L148 167" marker-end="url(#dg-arrow)"/><path class="a" d="M81 200 L81 234" marker-end="url(#dg-arrow)"/><rect class="b paper " x="16" y="236" width="130" height="40" rx="8"/></g><g><text x="16" y="22.5" text-anchor="start" class="s">per response i</text><text x="81.0" y="54.5" text-anchor="middle">rewards Rᵢ</text><text x="81.0" y="73.5" text-anchor="middle" class="s">one per response</text><text x="251.0" y="54.5" text-anchor="middle">− group mean</text><text x="251.0" y="73.5" text-anchor="middle" class="s">keep</text><text x="431.0" y="54.5" text-anchor="middle">÷ group std</text><text x="431.0" y="73.5" text-anchor="middle" class="s">Dr. GRPO: delete</text><text x="625.0" y="54.5" text-anchor="middle">advantage Âᵢ</text><text x="625.0" y="73.5" text-anchor="middle" class="s">same for every token</text><text x="16" y="122.5" text-anchor="start" class="s">per token t, then per response</text><text x="625.0" y="163.5" text-anchor="middle">min(ρᵢₜ Âᵢ, clip · Âᵢ)</text><text x="625.0" y="182.5" text-anchor="middle" class="s">clipped term</text><text x="441.0" y="163.5" text-anchor="middle">Σ over tokens</text><text x="441.0" y="182.5" text-anchor="middle" class="s">keep</text><text x="261" y="156.5" text-anchor="middle">÷ |yᵢ|</text><text x="261" y="176.5" text-anchor="middle" class="s">Dr. GRPO: ÷ Lmax</text><text x="261" y="192.5" text-anchor="middle" class="s">DAPO: ÷ Σ|y|</text><text x="81.0" y="163.5" text-anchor="middle">mean over G</text><text x="81.0" y="182.5" text-anchor="middle" class="s">keep</text><text x="81.0" y="260.5" text-anchor="middle">loss</text><text x="186" y="260.5" text-anchor="start" class="s">the two red boxes are the only difference between GRPO and Dr. GRPO</text></g></svg><figcaption>the two divisions in the GRPO loss: one turns rewards into advantages, the other turns token sums into a per-response average</figcaption></figure>
+
+<h2>Three ways to average one loss</h2>
+<p>Every GRPO-style trainer computes the same terms \(\hat{A}_i \log \pi_\theta(y_{i,t} \mid \cdot)\), one per token, and then has to turn a ragged batch of them into one number. This step is called <strong>loss aggregation</strong>. Three rules are in common use.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Rule</th><th>Used by</th><th>Divide the token sum by</th><th>Weight on one token of response \(i\)</th></tr></thead>
+<tbody>
+<tr><td>Sequence mean</td><td>GRPO<sup class="cite">[<a href="#ref-3">3</a>]</sup></td><td>\(|y_i|\), then average over \(G\)</td><td>\(\hat{A}_i / (G\,|y_i|)\)</td></tr>
+<tr><td>Token mean</td><td>DAPO<sup class="cite">[<a href="#ref-4">4</a>]</sup></td><td>\(\sum_j |y_j|\), all tokens in the batch</td><td>\(\hat{A}_i / \sum_j |y_j|\)</td></tr>
+<tr><td>Constant</td><td>Dr. GRPO<sup class="cite">[<a href="#ref-1">1</a>]</sup></td><td>\(G \cdot L_\text{max}\)</td><td>\(\hat{A}_i / (G\,L_\text{max})\)</td></tr>
+</tbody></table></div>
+<p>Under the sequence mean every response gets the same total push, \(\hat{A}_i / G\), however long it is. Under the other two every token gets the same push, so a response's total is proportional to its length.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 392" role="img" aria-label="Three panels, one per aggregation rule, for the same group of four responses of 200, 400, 1,000 and 3,000 tokens. Each response is a bar whose width is its length and whose height is the weight on each of its tokens, so the area is its total push. Under GRPO the short responses are tall and every area is equal. Under DAPO and Dr. GRPO every bar has the same height and the long failure has the largest area"><g filter="url(#pw-ink)"><rect class="b thin sage" x="200" y="38" width="16.666666666666668" height="64" rx="2"/><rect class="b thin sage" x="252.66666666666669" y="70" width="33.333333333333336" height="32" rx="2"/><rect class="b thin madder" x="322.0" y="89" width="83.33333333333333" height="13" rx="2"/><rect class="b thin madder" x="441.3333333333333" y="98" width="250.0" height="4" rx="2"/><path class="a" d="M196 102 L704 102"/><rect class="b thin sage" x="200" y="203" width="16.666666666666668" height="11" rx="2"/><rect class="b thin sage" x="252.66666666666669" y="203" width="33.333333333333336" height="11" rx="2"/><rect class="b thin madder" x="322.0" y="203" width="83.33333333333333" height="11" rx="2"/><rect class="b thin madder" x="441.3333333333333" y="203" width="250.0" height="11" rx="2"/><path class="a" d="M196 214 L704 214"/><rect class="b thin sage" x="200" y="323" width="16.666666666666668" height="3" rx="2"/><rect class="b thin sage" x="252.66666666666669" y="323" width="33.333333333333336" height="3" rx="2"/><rect class="b thin madder" x="322.0" y="323" width="83.33333333333333" height="3" rx="2"/><rect class="b thin madder" x="441.3333333333333" y="323" width="250.0" height="3" rx="2"/><path class="a" d="M196 326 L704 326"/><rect class="b thin sage" x="200" y="368" width="14" height="12" rx="2"/><rect class="b thin madder" x="350" y="368" width="14" height="12" rx="2"/></g><g><text x="470" y="22.5" text-anchor="middle" class="s">width = length (200, 400, 1,000, 3,000 tokens) · height = weight per token · area = total push</text><text x="20" y="72.5" text-anchor="start" class="t">GRPO</text><text x="20" y="90.5" text-anchor="start" class="s">÷ |yᵢ|, then mean</text><text x="208.33333333333334" y="122.5" text-anchor="middle" class="m">+0.125</text><text x="269.33333333333337" y="122.5" text-anchor="middle" class="m">+0.125</text><text x="363.6666666666667" y="122.5" text-anchor="middle" class="m">−0.125</text><text x="566.3333333333333" y="122.5" text-anchor="middle" class="m">−0.125</text><text x="20" y="184.5" text-anchor="start" class="t">DAPO</text><text x="20" y="202.5" text-anchor="start" class="s">÷ all tokens in batch</text><text x="208.33333333333334" y="234.5" text-anchor="middle" class="m">+0.022</text><text x="269.33333333333337" y="234.5" text-anchor="middle" class="m">+0.043</text><text x="363.6666666666667" y="234.5" text-anchor="middle" class="m">−0.109</text><text x="566.3333333333333" y="234.5" text-anchor="middle" class="m">−0.326</text><text x="20" y="296.5" text-anchor="start" class="t">Dr. GRPO</text><text x="20" y="314.5" text-anchor="start" class="s">÷ G · Lmax</text><text x="208.33333333333334" y="346.5" text-anchor="middle" class="m">+0.006</text><text x="269.33333333333337" y="346.5" text-anchor="middle" class="m">+0.012</text><text x="363.6666666666667" y="346.5" text-anchor="middle" class="m">−0.031</text><text x="566.3333333333333" y="346.5" text-anchor="middle" class="m">−0.092</text><text x="220" y="378.5" text-anchor="start" class="s">passed, Â = +0.5</text><text x="370" y="378.5" text-anchor="start" class="s">failed, Â = −0.5</text><text x="500" y="378.5" text-anchor="start" class="s">numbers: total push per response</text></g></svg><figcaption>the same group under three aggregation rules (toy numbers, G = 4, Lmax = 4,096): GRPO gives every response the same area, DAPO and Dr. GRPO give every token the same height</figcaption></figure>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>A group of \(G = 4\): two passes of 200 and 400 tokens, two fails of 1,000 and 3,000 tokens. Mean-only advantages are \(+0.5, +0.5, -0.5, -0.5\). Take \(L_\text{max} = 4{,}096\).</p>
+<p><strong>Sequence mean.</strong> Each response pushes with total weight 0.125. Per token that is \(0.5 / (4 \times 200) = 0.000625\) for the short pass and \(0.5/(4 \times 3{,}000) = 0.0000417\) for the long fail, a ratio of 15. The passes and the fails balance exactly.</p>
+<p><strong>Token mean.</strong> The batch holds 4,600 tokens, so every token gets \(0.5/4{,}600 = 0.000109\). Totals are 0.022 and 0.043 for the passes and 0.109 and 0.326 for the fails. The fails now push 6.7 times as hard as the passes, because they are longer.</p>
+<p><strong>Constant.</strong> Every token gets \(0.5/(4 \times 4{,}096) = 0.0000305\). The totals are 0.006, 0.012, 0.031 and 0.092: the same proportions as the token mean, at a smaller scale.</p></div>
+<p>The example shows the point that is easiest to miss. Within one batch, the token mean and the constant point the gradient in exactly the same direction. They differ only in the overall scale, which is \(1/\sum_j |y_j|\) in one case and \(1/(G\,L_\text{max})\) in the other. With the token mean, a batch of short answers and a batch of long answers take steps of similar size. With the constant, a batch of short answers takes a smaller step, because it has fewer tokens to sum. With an optimiser like Adam, which rescales updates by their recent size, the difference shrinks further. The real choice is between the first row and the other two.</p>
+<p>The token rules have their own side effect. Long responses dominate the update, and in RLVR the long responses are disproportionately the wrong ones (<a href="15-thinking-budgets.html">post 15</a> explains why). In the example the fails outweigh the passes almost seven to one. Recent work, below, names this coupling between sign and length and proposes rules in between.</p>
+
+<h2>Is dividing by the standard deviation a bug?</h2>
+<p>The second normaliser is harder to judge than the first. Dividing by the group's standard deviation is what makes a rare success count: in <a href="12-grpo.html">post 12</a>, a single pass among seven fails gets an advantage of \(+2.65\) where the mean-only version gives \(+0.875\). Dr. GRPO calls this a <strong>difficulty bias</strong>: prompts the model nearly always solves, or nearly never solves, get their advantages scaled up and so receive more weight in the update than the informative middle.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<p>A careful reproduction study later tested the choices one at a time, on Qwen3-4B and Qwen3-8B base and aligned models. It found that removing the standard deviation helps when rewards are highly concentrated, with most answers in a group earning the same reward, and that either choice is fine when rewards vary more. Its most robust option was a hybrid: subtract the mean of the group, but divide by the standard deviation of the whole batch.<sup class="cite">[<a href="#ref-5">5</a>]</sup> That keeps advantages on a sensible scale without letting one near-unanimous group blow up.</p>
+<div class="note warn"><b>The catch: the std interacts with every shaped reward</b>
+<p>As soon as the reward is more than pass or fail, for example a correctness term minus a small length price, a group of all-correct answers has a tiny standard deviation. Dividing by it turns differences of a hundredth into advantages of \(\pm 1.4\). <a href="15-thinking-budgets.html">Post 15</a> works through this case. If you shape the reward at all, use mean-only or batch-level scaling.</p></div>
+
+<h2>What Dr. GRPO measured, and who had the bias</h2>
+<p>The bias was not a quirk of one paper. Dr. GRPO surveyed the open-source trainers of early 2025 (TRL, OpenRLHF, verl, SimpleRL-Zero and Open-Reasoner-Zero) and found that all of them normalised the loss by response length, even in their PPO code, where the original objective has no such term.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The authors suggest the habit may have been carried over from pretraining, where averaging the loss over tokens is standard and no advantage is attached to length.</p>
+<p>Their own recipe, Oat-Zero-7B, applied Dr. GRPO to Qwen2.5-Math-7B on MATH questions of levels 3 to 5, with 8 responses per question, a 3,000-token limit, a learning rate of \(10^{-6}\) and no KL penalty. It reached 43.3% on AIME 2024.<sup class="cite">[<a href="#ref-1">1</a>]</sup> The length result matters more for this post. In their training curves, GRPO's responses kept getting longer after the reward had stopped improving, and the extra length was concentrated in the wrong answers. Under Dr. GRPO the length of incorrect responses stayed much lower, at similar accuracy. The paper reports these as plots, not as a single number, so the size of the effect depends on the run.</p>
+<p>Libraries changed quickly. In TRL's current documentation, the GRPO trainer's <code>loss_type</code> defaults to <code>"dapo"</code>, the token mean. <code>"dr_grpo"</code> divides by a constant, recommended to be the maximum completion length. The advantage scaling is a separate switch, <code>scale_rewards</code>, which can be per group (the default), per batch, or off.<sup class="cite">[<a href="#ref-6">6</a>]</sup> When you read a training config, check both switches: they are the two red boxes in the figure above.</p>
+<h2>In code</h2>
+<p>The script samples \(G = 6\) answers from SmolLM2-135M to "What is 7 + 5? Explain in one sentence.", marks an answer correct if it contains 12, and uses mean-only advantages. It then builds the loss three ways. For each, it asks autograd for the weight on every token's log-probability, and takes one gradient step of a fixed length, so the three rules move the weights by the same distance and differ only in direction. Finally it measures how much each response's log-probability per token changed.</p>
+<pre class="code"><code><span class="k">import</span> copy, re, torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(1)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+policy = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+G, L_max = 6, 64                 <span class="c"># group size, generation budget (Dr. GRPO's constant)</span>
+
+chat = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is 7 + 5? Explain in one sentence."</span>}]
+x = tok.apply_chat_template(chat, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+seq = policy.generate(x, do_sample=<span class="k">True</span>, temperature=1.0, top_k=0, max_new_tokens=L_max,
+                      num_return_sequences=G, pad_token_id=tok.pad_token_id)
+y = seq[:, x.shape[1]:]
+eos = (y == tok.eos_token_id).long()
+mask = (eos.cumsum(1) - eos == 0).float()            <span class="c"># tokens up to the first end token</span>
+n = mask.sum(1)                                      <span class="c"># |y_i|</span>
+R = torch.tensor([float(<span class="s">"12"</span> <span class="k">in</span> re.findall(<span class="s">r"\d+"</span>, t))
+                  <span class="k">for</span> t <span class="k">in</span> tok.batch_decode(y, skip_special_tokens=<span class="k">True</span>)])
+A = R - R.mean()                                     <span class="c"># mean-only advantage, as in Dr. GRPO</span>
+
+<span class="k">def</span> logp():                              <span class="c"># log pi(y_t | x, y_&lt;t), zero after the end token</span>
+    logits = policy(seq).logits[:, x.shape[1] - 1:-1]
+    <span class="k">return</span> logits.log_softmax(-1).gather(-1, y[..., <span class="k">None</span>]).squeeze(-1) * mask
+
+<span class="k">def</span> loss(lp, kind):                      <span class="c"># the three ways to average sum_t A_i log pi</span>
+    s = lp * A[:, <span class="k">None</span>]
+    <span class="k">if</span> kind == <span class="s">"grpo"</span>:  <span class="k">return</span> -(s.sum(1) / n).mean()        <span class="c"># 1/|y_i| inside, 1/G outside</span>
+    <span class="k">if</span> kind == <span class="s">"dapo"</span>:  <span class="k">return</span> -s.sum() / n.sum()             <span class="c"># 1 / all tokens in the batch</span>
+    <span class="k">return</span> -s.sum(1).mean() / L_max                           <span class="c"># dr_grpo: 1 / (G L_max)</span>
+
+print(<span class="s">"length  "</span>, <span class="s">" "</span>.join(<span class="s">"%6d"</span> % v <span class="k">for</span> v <span class="k">in</span> n.int()), <span class="s">"\nreward  "</span>,
+      <span class="s">" "</span>.join(<span class="s">"%6d"</span> % v <span class="k">for</span> v <span class="k">in</span> R.int()))
+start = copy.deepcopy(policy.state_dict())
+<span class="k">with</span> torch.no_grad():
+    old = logp()
+<span class="k">for</span> kind <span class="k">in</span> [<span class="s">"grpo"</span>, <span class="s">"dapo"</span>, <span class="s">"dr_grpo"</span>]:
+    policy.load_state_dict(start)
+    lp = logp()
+    w = -torch.autograd.grad(loss(lp, kind), lp)[0][:, 0]  <span class="c"># weight on each token's log pi</span>
+    loss(logp(), kind).backward()
+    norm = torch.sqrt(sum((p.grad ** 2).sum() <span class="k">for</span> p <span class="k">in</span> policy.parameters()))
+    <span class="k">with</span> torch.no_grad():                    <span class="c"># one step of the same length for every kind</span>
+        <span class="k">for</span> p <span class="k">in</span> policy.parameters(): p -= 0.2 * p.grad / norm
+        d = (logp() - old).sum(1) / n                      <span class="c"># change in log pi per token</span>
+    print(<span class="s">"%-8s weight/token x1000:"</span> % kind, <span class="s">" "</span>.join(<span class="s">"%+6.1f"</span> % v <span class="k">for</span> v <span class="k">in</span> 1000 * w))
+    print(<span class="s">"         change in log pi/token:"</span>, <span class="s">" "</span>.join(<span class="s">"%+6.2f"</span> % v <span class="k">for</span> v <span class="k">in</span> d))
+    policy.zero_grad()
+</code></pre><pre class="out"><code>length       38     14      2     31     19     59 
+reward        0      1      0      1      0      1
+grpo     weight/token x1000:   -2.2   +6.0  -41.7   +2.7   -4.4   +1.4
+         change in log pi/token:  -0.42  -1.44 -18.31  +0.21  -1.40  -0.03
+dapo     weight/token x1000:   -3.1   +3.1   -3.1   +3.1   -3.1   +3.1
+         change in log pi/token:  -1.07  -0.40  -4.51  +0.32  -1.53  +0.47
+dr_grpo  weight/token x1000:   -1.3   +1.3   -1.3   +1.3   -1.3   +1.3
+         change in log pi/token:  -1.07  -0.40  -4.51  +0.32  -1.53  +0.47</code></pre>
+<p>The third answer is the single token "8", wrong and very short. Under the sequence mean its one token carries a weight of 41.7 thousandths, 19 times the weight on each token of the 38-token wrong answer, exactly the ratio of their lengths. After the step its log-probability per token fell by 18.3 nats, against 0.42 for the long wrong answer: the short mistake absorbed almost the whole update, and even the 59-token correct answer became slightly less likely. Under the token mean and under Dr. GRPO every token carries the same weight, and the two rows of changes are identical, because within one batch the two rules differ only in scale and the step length was fixed. The short wrong answer still falls furthest, by 4.5 nats per token. Equal weights do not mean equal effects: one token's gradient can be concentrated in a few directions of the network, while a long answer's is spread across many.</p>
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Verbosity is an optimisation artefact.</strong> Fatemi and colleagues reached the same conclusion as Dr. GRPO by another route. They argue that long answers come from minimising the RL loss on incorrect answers, and that when unsolvable problems dominate training this compounds into a steady drift toward longer outputs. A short second stage of RL on a small set of solvable problems cut length while keeping or improving accuracy.<sup class="cite">[<a href="#ref-7">7</a>]</sup> If your training set is mostly too hard for the model, expect length to grow whatever the loss.</p>
+<p><strong>There is no free lunch in aggregation.</strong> A 2026 paper proves that, with outcome rewards and GRPO, no weighting by length can be both unbiased and length-invariant. It places the options on one family of weights \(L^{\alpha - 1}\): \(\alpha = 0\) is GRPO, which is roughly length-invariant but biased, and \(\alpha = 1\) is Dr. GRPO, which is unbiased but lets long responses dominate in proportion to their length.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Balanced Aggregation names the token rule's side effect sign-length coupling, and averages tokens separately within the positive and the negative responses before combining them. It reports more stable training than either standard rule on Qwen2.5-Math-7B and Qwen3-1.7B, and finds that which standard rule wins depends on how much lengths vary and on the length gap between right and wrong answers.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p><strong>Lower variance, not just less bias.</strong> VL Norm treats aggregation as a statistics problem: among unbiased weightings by length, pick the one with the smallest gradient variance. It is a change of fewer than 10 lines and, added to DAPO, reached the same result up to 2.67 times faster on the Countdown task.<sup class="cite">[<a href="#ref-10">10</a>]</sup> λ-GRPO makes the weighting a learnable parameter instead, and reports average gains of 1.9, 1.0 and 1.7 points over GRPO on Qwen2.5 models of 1.5B, 3B and 7B parameters.<sup class="cite">[<a href="#ref-11">11</a>]</sup> EqLen takes the opposite tack: rather than correcting unequal lengths after the fact, it constructs equal-length segments during generation so that the units being compared are comparable to begin with.<sup class="cite">[<a href="#ref-12">12</a>]</sup></p>
+<p><strong>It depends on the model.</strong> The reproduction study above found the token mean more effective than the sequence mean on base models, and unnecessary or even harmful on aligned models that already reason stably.<sup class="cite">[<a href="#ref-5">5</a>]</sup> The practical reading: start from a base model with the token mean and mean-only or batch-level advantages, log the length of correct and incorrect answers separately, and revisit the rule when the two lines part.</p>
+<div class="note insight"><b>Insight</b>
+<p>You can detect this bias without reading any equations. Plot the average length of <em>incorrect</em> responses over training, separately from correct ones. If the incorrect line climbs while the correct line stays flat, your loss is paying for padding.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Dividing by each response's own length makes long wrong answers cheap.</li>
+<li>Dividing advantages by the group's standard deviation over-weights lopsided groups.</li>
+<li>Dr. GRPO deletes both divisions. Switch the demo in <a href="12-grpo.html">post 12</a> to "mean only" to see the advantages it uses.</li></ul></div>
+<section class="quiz"><h2>Check yourself</h2><details><summary><span>Two wrong answers both have advantage \(-1\). One has 100 tokens, the other 1,000. What is the per-token penalty on each under GRPO?</span></summary><div class="ans"><p>\(1/100 = 0.01\) and \(1/1000 = 0.001\). Each token of the long one is discouraged ten times less.</p></div></details><details><summary><span>A group of eight has one pass and seven fails. What is the passing answer's advantage with the mean only, and after dividing by the standard deviation?</span></summary><div class="ans"><p>Mean only: \(1 - 0.125 = 0.875\). The standard deviation is \(\sqrt{0.125 \times 0.875} = 0.331\), giving \(0.875/0.331 = 2.65\).</p></div></details><details><summary><span>Which two divisions does Dr. GRPO remove?</span></summary><div class="ans"><p>The division of advantages by the group's standard deviation, and the division of each response's loss by its own length. It divides by a constant length instead.</p></div></details><details><summary><span>Two wrong answers in one group of \(G = 4\) have advantage \(-0.5\) each. One is 300 tokens long, the other 2,400. Take \(L_\text{max} = 4{,}096\). What is the weight per token and the total push on each, under the sequence mean and under Dr. GRPO?</span></summary><div class="ans"><p>Sequence mean: per token \(0.5/(4 \times 300) = 0.00042\) and \(0.5/(4 \times 2{,}400) = 0.000052\), eight times less for the long answer. Totals are 0.125 each. Dr. GRPO: every token gets \(0.5/(4 \times 4{,}096) = 0.0000305\). Totals are \(300 \times 0.0000305 = 0.0092\) and \(2{,}400 \times 0.0000305 = 0.073\). The long wrong answer now pays eight times more in total, not eight times less per token.</p></div></details><details><summary><span>Use the score-function identity to show which objective GRPO's length normalisation climbs, treating the group mean \(b\) as fixed. With \(b = 0.5\), compare the value of that objective for a wrong answer of 200 tokens and the same mistake in 2,000 tokens.</span></summary><div class="ans"><p>For any \(f(y)\) that does not depend on \(\theta\), \(\nabla \mathbb{E}[f(y)] = \mathbb{E}[f(y) \sum_t \nabla \log \pi(y_t \mid \cdot)]\). GRPO multiplies each response's token sum by \((R_i - b)/|y_i|\), so it estimates the gradient of \(\mathbb{E}[(R - b)/|y|]\). A wrong answer (\(R = 0\)) of 200 tokens scores \(-0.5/200 = -0.0025\). At 2,000 tokens it scores \(-0.00025\), which is higher. The objective prefers the longer mistake.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Zichen Liu, Changyu Chen, Wenjun Li, et al. (2025). <a href="https://arxiv.org/abs/2503.20783">Understanding R1-Zero-Like Training: A Critical Perspective</a>. arXiv:2503.20783.</li><li id="ref-2">Zihan Lin, Xiaohan Wang, Hexiong Yang, et al. (2025). <a href="https://arxiv.org/abs/2512.19126">AWPO: Enhancing Tool-Use of Large Language Models through Adaptive Integration of Reasoning Rewards</a>. arXiv:2512.19126.</li><li id="ref-3">Zhihong Shao, Peiyi Wang, Qihao Zhu, et al. (2024). <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. arXiv:2402.03300.</li><li id="ref-4">Qiying Yu, Zheng Zhang, Ruofei Zhu, et al. (2025). <a href="https://arxiv.org/abs/2503.14476">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. arXiv:2503.14476.</li><li id="ref-5">Zihe Liu, Jiashun Liu, Yancheng He, et al. (2025). <a href="https://arxiv.org/abs/2508.08221">Part I: Tricks or Traps? A Deep Dive into RL for LLM Reasoning</a>. arXiv:2508.08221.</li><li id="ref-6">Hugging Face (2026). <a href="https://huggingface.co/docs/trl/main/en/grpo_trainer">GRPO Trainer</a>. TRL documentation, main branch, read 19 December 2026.</li><li id="ref-7">Mehdi Fatemi, Banafsheh Rafiee, Mingjie Tang and Kartik Talamadupula (2025). <a href="https://arxiv.org/abs/2504.05185">Concise Reasoning via Reinforcement Learning</a>. arXiv:2504.05185.</li><li id="ref-8">Fei Ding, Yongkang Zhang, Yuhao Liao, Zijian Zeng and Huiming Yang (2026). <a href="https://arxiv.org/abs/2607.23364">On the Impossibility of Unbiased and Length-Invariant Policy Optimization with Outcome Rewards</a>. arXiv:2607.23364.</li><li id="ref-9">Zhiyuan Zeng, Jiameng Huang, Zhangyue Yin, et al. (2026). <a href="https://arxiv.org/abs/2605.04077">Balanced Aggregation: Understanding and Fixing Aggregation Bias in GRPO</a>. arXiv:2605.04077.</li><li id="ref-10">Zhiyuan He, Xufang Luo, Yike Zhang, Yuqing Yang and Lili Qiu (2025). <a href="https://arxiv.org/abs/2509.07558">VL Norm: Rethink Loss Aggregation in RLVR</a>. arXiv:2509.07558.</li><li id="ref-11">Yining Wang, Jinman Zhao, Chuangxin Zhao, Shuhao Guan, Gerald Penn and Shinan Liu (2025). <a href="https://arxiv.org/abs/2510.06870">$λ$-GRPO: Unifying the GRPO Frameworks with Learnable Token Preferences</a>. arXiv:2510.06870.</li><li id="ref-12">Fei Ding, Yongkang Zhang, Runhao Liu, et al. (2026). <a href="https://arxiv.org/abs/2604.17328">Rethinking the Comparison Unit in Sequence-Level Reinforcement Learning: An Equal-Length Paired Training Framework from Loss Correction to Sample Construction</a>. arXiv:2604.17328.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="13-dead-groups-entropy.html"><small>&larr; Previous</small>Dead groups and entropy collapse</a><a class="next" href="15-thinking-budgets.html"><small>Next &rarr;</small>Thinking budgets</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

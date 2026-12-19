@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokens in, probabilities out | Field notes on RL for LLMs</title>
+<meta name="description" content="A language model is one function: it takes the text so far, cut into tokens, and returns a probability for every possible next token.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 0 &middot; The short version</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<h4>Part 0 &middot; The short version</h4>
+<a href="00a-tokens.html" class="here" aria-current="page"><span>P1</span>Tokens in, probabilities out</a>
+<a href="00b-generation.html"><span>P2</span>Generating text, one token at a time</a>
+<a href="00c-training.html"><span>P3</span>How a language model is trained</a>
+<h4>Part A &middot; Text into vectors</h4>
+<a href="l01-tokenisation.html"><span>L01</span>Tokenisation: text into integers</a>
+<a href="l02-embeddings.html"><span>L02</span>Embeddings: from token ids to vectors and back</a>
+<h4>Part B &middot; Attention</h4>
+<a href="l03-attention.html"><span>L03</span>Self-attention from scratch</a>
+<a href="l04-heads.html"><span>L04</span>Attention heads: many queries, fewer keys</a>
+<a href="l05-positions.html"><span>L05</span>Position encodings</a>
+<a href="l06-rope.html"><span>L06</span>RoPE: rotary position embeddings</a>
+<h4>Part C &middot; The block and the stack</h4>
+<a href="l07-block.html"><span>L07</span>The transformer block: residuals, norms and the MLP</a>
+<a href="l08-architectures.html"><span>L08</span>Encoder, decoder, or both</a>
+<a href="l09-scale.html"><span>L09</span>Parameters, compute and scale</a>
+<h4>Part D &middot; Running and training</h4>
+<a href="l10-inference.html"><span>L10</span>Inference: the cache, and the cost of a token</a>
+<a href="l11-long-context.html"><span>L11</span>Long context</a>
+<a href="l12-pretraining.html"><span>L12</span>Pretraining: one loss, trillions of tokens</a>
+<a href="l13-finetuning.html"><span>L13</span>Fine-tuning: from base model to assistant</a>
+<h4 class="track">RL for LLMs</h4>
+<a class="other" href="../index.html#rl"><span>&rarr;</span>All 30 posts</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Before RL &middot; Part 0 &middot; Primer 1 of 3</div><h1>Tokens in, probabilities out</h1><p class="lede">A language model is one function: it takes the text so far, cut into tokens, and returns a probability for every possible next token.</p><div class="meta"><span>8 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="00a-tokens" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot looks at a row of small boxes ending in an empty one, beside a small bar chart"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="200" cy="160" rx="130" ry="55" transform="rotate(0 200 160)"/><ellipse class="wash w-ochre" cx="410" cy="140" rx="60" ry="60" transform="rotate(0 410 140)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(70 236) rotate(0) scale(1.0)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -33 L32 -40"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><rect class="ink" x="130" y="150" width="40" height="30" rx="3"/><path class="ink thin" d="M138 166 q6 -3 12 0 t12 0"/><rect class="ink" x="176" y="150" width="40" height="30" rx="3"/><path class="ink thin" d="M184 166 q6 -3 12 0 t12 0"/><rect class="ink" x="222" y="150" width="40" height="30" rx="3"/><path class="ink thin" d="M230 166 q6 -3 12 0 t12 0"/><rect class="ink" x="268" y="150" width="40" height="30" rx="3"/><path class="ink thin" d="M276 166 q6 -3 12 0 t12 0"/><rect class="ink" stroke-dasharray="5 5" x="314" y="150" width="40" height="30" rx="3"/><text x="334" y="173" text-anchor="middle" class="">?</text><path class="ink thin" d="M356 148 Q364 128 378 124"/><rect class="ink" x="384" y="110" width="16" height="70" rx="3"/><rect class="ink" x="408" y="146" width="16" height="34" rx="3"/><rect class="ink" x="432" y="164" width="16" height="16" rx="3"/><path class="ink thin" d="M376 180 L458 180"/><text x="417" y="206" text-anchor="middle" class="small">which next?</text></g></svg></div><figcaption>pieces of text in, a guess at the next piece out</figcaption></figure><h2>What the model actually sees</h2>
+<p>A language model does not read letters or words. Before anything else happens, a tokeniser cuts the text into pieces called tokens and replaces each piece with a number. Common words are one token. Rarer words are split into several pieces that the vocabulary does contain.<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<p>A vocabulary holds tens of thousands of pieces, sometimes a few hundred thousand. As a rule of thumb, one token of English is about four characters, or three quarters of a word. Languages that were scarce in the tokeniser's training text, Amharic for example, usually cost more tokens for the same sentence.</p>
+
+<div data-widget="tokens"></div>
+<h2>How the pieces are chosen</h2>
+<p>Nobody writes the vocabulary by hand. The usual recipe is byte-pair encoding. Start with single bytes as the only tokens. Count every adjacent pair in a large body of text, merge the most frequent pair into a new token, and repeat until the vocabulary reaches the size you want.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Frequent words end up as one token. Rare words stay as several pieces. Nothing is ever out of vocabulary, because any text can fall back to raw bytes.</p>
+<p>That fallback is also where the cost comes from. A language that was rare in the text used to build the vocabulary earned few merges, so its words stay close to bytes. <a href="l01-tokenisation.html">Post L01</a> works through the algorithm with a merge table and covers the variants.</p>
+
+<div class="note example"><b>Worked example, measured</b>
+<p>The same sentence, "Addis Ababa is the capital of Ethiopia", in four languages, through the tokeniser of the small open model used in the code below.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Language</th><th>Words</th><th>Bytes</th><th>Tokens</th><th>Tokens per word</th></tr></thead>
+<tbody>
+<tr><td>English</td><td>7</td><td>39</td><td>10</td><td>1.4</td></tr>
+<tr><td>Swahili</td><td>7</td><td>36</td><td>13</td><td>1.9</td></tr>
+<tr><td>French</td><td>6</td><td>43</td><td>18</td><td>3.0</td></tr>
+<tr><td>Amharic</td><td>6</td><td>65</td><td>60</td><td>10.0</td></tr>
+</tbody></table></div>
+<p>The Amharic sentence has the fewest characters and costs six times the tokens of the English one. Each Ethiopic letter is three bytes, and this vocabulary has almost no merges for them, so nearly every byte is its own token. Tokenisers built for multilingual models do much better than this one. The direction of the gap is the same.</p></div>
+<p>Tokens are the unit of everything that follows: what an API bills, how much fits in the context window, and how many steps a response takes to write. A model that needs ten tokens per word is ten times slower to read and write that language, before any question of how well it knows it.</p>
+
+
+<h2>One function, called again and again</h2>
+<p>The model itself is one large function. It takes the sequence of tokens so far and returns one number for every entry in the vocabulary. These numbers are called logits. A higher logit means "more likely to come next".</p>
+<p>The softmax turns logits \(z\) into probabilities that are positive and sum to one:</p>
+<div class="eq">$$\pi_\theta(a \mid s) = \frac{\exp(z_a)}{\sum_b \exp(z_b)}$$</div>
+<p>Here \(s\) is the text so far, \(a\) is a candidate next token, and \(\theta\) stands for all the model's weights. This series writes the model as \(\pi_\theta\) throughout. <a href="02-llm-as-policy.html">Post 02</a> explains the choice of letter.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Suppose the vocabulary had only three tokens, with logits \((2,\ 1,\ 0)\).</p>
+<p>Exponentials: \(e^2 = 7.39\), \(e^1 = 2.72\), \(e^0 = 1\). Their sum is \(11.11\).</p>
+<p>Probabilities: \(7.39/11.11 = 0.665\), \(2.72/11.11 = 0.245\), \(1/11.11 = 0.090\).</p>
+<p>Add 5 to every logit and nothing changes, because the same factor \(e^5\) appears above and below the line. Only the gaps between logits matter.</p></div>
+
+
+<h2>Why logits, and not probabilities</h2>
+<p>The network could have been built to output probabilities directly. It outputs logits because unbounded numbers are easier to produce and to adjust. The last step inside the model is a plain dot product: the logit of a token is the final vector at that position multiplied by that token's row of the output matrix (<a href="l02-embeddings.html">post L02</a>). A softmax then does the bookkeeping.</p>
+<p>Three consequences are used all through the RL posts. First, a gradient step changes logits, and the softmax passes the change on to every probability at once: push one token up and the others go down. Second, dividing all logits by a number before the softmax flattens or sharpens the distribution, which is all that temperature is (<a href="00b-generation.html">primer 2</a>). Third, the logarithm of a probability, the log-probability, is the logit minus a constant shared by all tokens:</p>
+<div class="eq">$$\log \pi_\theta(a \mid s) = z_a - \log \sum_b \exp(z_b)$$</div>
+<p>Training losses are written in log-probabilities for this reason. They add up along a sentence where probabilities would multiply, and their gradient with respect to the logits has a very simple form (<a href="00c-training.html">primer 3</a>).</p>
+<p>The model gives one row of logits for every position, in one pass. Row \(t\) is its prediction for token \(t + 1\). When generating, only the last row is used. When training, all of them are.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 248" role="img" aria-label="Text is cut into five tokens, each becomes a vector of 576 numbers, thirty blocks transform them, the unembedding gives 49,152 scores per position, and a softmax over the last row gives the next-token probabilities."><g filter="url(#pw-ink)"><rect class="b paper " x="14" y="24" width="180" height="50" rx="8"/><rect class="b ochre " x="232" y="24" width="112" height="50" rx="8"/><rect class="b  mono" x="382" y="24" width="170" height="50" rx="8"/><rect class="b indigo " x="584" y="24" width="126" height="50" rx="8"/><path class="a" d="M194 49 L232 49" marker-end="url(#dg-arrow)"/><path class="a" d="M344 49 L382 49" marker-end="url(#dg-arrow)"/><path class="a" d="M552 49 L590 49" marker-end="url(#dg-arrow)"/><path class="a" d="M648 74 L648 110 L97 110 L97 148" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="14" y="148" width="166" height="56" rx="8"/><rect class="b indigo " x="214" y="148" width="150" height="56" rx="8"/><rect class="b ochre " x="398" y="148" width="120" height="56" rx="8"/><rect class="b sage " x="552" y="148" width="154" height="56" rx="8"/><path class="a" d="M180 176 L214 176" marker-end="url(#dg-arrow)"/><path class="a" d="M364 176 L398 176" marker-end="url(#dg-arrow)"/><path class="a" d="M518 176 L552 176" marker-end="url(#dg-arrow)"/></g><g><text x="104.0" y="45.5" text-anchor="middle">The capital of France is</text><text x="104.0" y="64.5" text-anchor="middle" class="s">text</text><text x="288.0" y="45.5" text-anchor="middle">tokeniser</text><text x="288.0" y="64.5" text-anchor="middle" class="s">cut and look up</text><text x="467.0" y="45.5" text-anchor="middle" class="m">504 3575 282 4649 314</text><text x="467.0" y="64.5" text-anchor="middle" class="s">5 token ids</text><text x="647.0" y="45.5" text-anchor="middle">embedding table</text><text x="647.0" y="64.5" text-anchor="middle" class="s">5 × 576</text><text x="97.0" y="172.5" text-anchor="middle">30 transformer blocks</text><text x="97.0" y="191.5" text-anchor="middle" class="s">attention + MLP, 5 × 576</text><text x="289.0" y="172.5" text-anchor="middle">unembedding</text><text x="289.0" y="191.5" text-anchor="middle" class="s">5 × 49,152 logits</text><text x="458.0" y="172.5" text-anchor="middle">softmax</text><text x="458.0" y="191.5" text-anchor="middle" class="s">on the last row</text><text x="629.0" y="172.5" text-anchor="middle">" Paris"  0.47</text><text x="629.0" y="191.5" text-anchor="middle" class="s">" the" 0.27, and so on</text><text x="360" y="236.5" text-anchor="middle" class="s">the blue boxes hold everything that is learned: 134.5 million numbers, written θ</text></g></svg><figcaption>the whole function, with the real shapes of the small model used in the code below</figcaption></figure>
+<h2>What is inside the function</h2>
+<p>The function is a transformer<sup class="cite">[<a href="#ref-2">2</a>]</sup>: a stack of layers in which every position can look back at the earlier positions and pull in what is relevant. This is called attention. A modern model has billions of weights, and all of them are in \(\theta\).</p>
+
+<p>The stack has four kinds of part, and Parts A to D of this section take them one at a time.</p>
+<p><b>The embedding table</b> turns each token id into a vector, a list of a few hundred to a few thousand numbers (<a href="l02-embeddings.html">post L02</a>). From here on the model works only with vectors, one per position.</p>
+<p><b>Attention</b> is the step where positions exchange information. Each position scores every earlier position for relevance and takes a weighted mix of what they hold (<a href="l03-attention.html">post L03</a>, <a href="l04-heads.html">post L04</a>). Attention has no sense of order by itself, so position is added separately, in current models by rotating vectors by an angle that depends on where they sit (<a href="l05-positions.html">post L05</a>, <a href="l06-rope.html">post L06</a>).</p>
+<p><b>The MLP</b> is a small two-layer network applied to each position alone. It holds most of the weights (<a href="l07-block.html">post L07</a>).</p>
+<p><b>The unembedding</b> turns the final vector at each position into one logit per vocabulary entry.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 236" role="img" aria-label="One transformer block. A stream of vectors runs left to right. Two side branches read from it and add their result back: attention, which mixes positions, and an MLP, which works on each position alone."><g filter="url(#pw-ink)"><path class="a" d="M16 186 L708 186" marker-end="url(#dg-arrow)"/><path class="a" d="M110 186 L110 140" marker-end="url(#dg-arrow)"/><rect class="b paper " x="60" y="104" width="100" height="36" rx="8"/><path class="a" d="M160 122 L194 122" marker-end="url(#dg-arrow)"/><rect class="b indigo " x="194" y="94" width="172" height="56" rx="8"/><path class="a" d="M366 122 L404 122 L404 176" marker-end="url(#dg-arrow)"/><circle class="b" cx="404" cy="186" r="10"/><path class="a" d="M470 186 L470 140" marker-end="url(#dg-arrow)"/><rect class="b paper " x="420" y="104" width="100" height="36" rx="8"/><path class="a" d="M520 122 L550 122" marker-end="url(#dg-arrow)"/><rect class="b ochre " x="550" y="94" width="112" height="56" rx="8"/><path class="a" d="M662 122 L688 122 L688 176" marker-end="url(#dg-arrow)"/><circle class="b" cx="688" cy="186" r="10"/></g><g><text x="360" y="30.5" text-anchor="middle" class="t">one transformer block</text><text x="360" y="50.5" text-anchor="middle" class="s">the model in the code below stacks 30 of them</text><text x="104" y="212.5" text-anchor="middle" class="s">the residual stream:</text><text x="104" y="228.5" text-anchor="middle" class="s">one vector per position</text><text x="110.0" y="126.5" text-anchor="middle">normalise</text><text x="280.0" y="118.5" text-anchor="middle">attention</text><text x="280.0" y="137.5" text-anchor="middle" class="s">reads the other positions</text><text x="404" y="190.5" text-anchor="middle" class="t">+</text><text x="470.0" y="126.5" text-anchor="middle">normalise</text><text x="606.0" y="118.5" text-anchor="middle">MLP</text><text x="606.0" y="137.5" text-anchor="middle" class="s">each position alone</text><text x="688" y="190.5" text-anchor="middle" class="t">+</text><text x="404" y="218.5" text-anchor="middle" class="s">add back</text><text x="668" y="218.5" text-anchor="middle" class="s">add back</text></g></svg><figcaption>inside one block: two branches that read the stream and add to it</figcaption></figure>
+<p>A block is one round of attention followed by one MLP. Each reads from a running vector per position, called the residual stream, and adds its result back. A model is a tall stack of identical blocks: 30 in the small model used here, and more in larger ones (<a href="l08-architectures.html">post L08</a>, <a href="l09-scale.html">post L09</a>).</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Quantity</th><th>The small model used in this course</th></tr></thead>
+<tbody>
+<tr><td>Vocabulary</td><td>49,152 tokens</td></tr>
+<tr><td>Width of each vector</td><td>576 numbers</td></tr>
+<tr><td>Blocks</td><td>30</td></tr>
+<tr><td>Attention heads per block</td><td>9</td></tr>
+<tr><td>Weights in total, \(\theta\)</td><td>134.5 million</td></tr>
+<tr><td>Context window</td><td>8,192 tokens</td></tr>
+</tbody></table></div>
+<p>It is SmolLM2-135M, a real chat model small enough to run on a laptop.<sup class="cite">[<a href="#ref-3">3</a>]</sup> Every code example in the course runs on it, so the numbers you see printed are real.</p>
+<p>For this series the inside can stay closed. Two properties are enough. The output is a probability for every possible next token. And that probability changes smoothly when the weights change, so a gradient can tell each weight which way to move.</p>
+
+<h2>The context window</h2>
+<p>The model can only read a limited number of tokens at once. That limit is the context window. Everything the model knows about the current conversation is inside it: the instructions, the question, its own earlier words and anything a tool returned. This becomes a real constraint for agents, whose episodes run long (<a href="22-agentic-rl.html">post 22</a>).</p>
+
+
+<h2>How large the window is, and what fills it</h2>
+<p>The window has grown fast. A 2024 report on one model family described near-perfect retrieval from contexts of up to 10 million tokens, and listed 128,000 and 200,000 tokens as the windows of its contemporaries.<sup class="cite">[<a href="#ref-4">4</a>]</sup> The small model here reads 8,192.</p>
+<p>Two cautions. A model can accept a long input and still use it badly: recall of a fact depends on where in the window it sits and on how much else is there (<a href="l11-long-context.html">post L11</a>). And the cost of attention grows with the square of the length, so a full window is slow and expensive even when it works (<a href="l03-attention.html">post L03</a>, <a href="l10-inference.html">post L10</a>).</p>
+<p>For RL the window is a budget that an episode spends. The prompt, the model's reasoning, every tool call and every tool result all draw on it (<a href="15-thinking-budgets.html">post 15</a>, <a href="22-agentic-rl.html">post 22</a>).</p>
+
+<h2>In code</h2>
+<p>The whole post in fifteen lines: text to ids, ids to logits, the last row of logits to a distribution over the next token.</p>
+<pre class="code"><code><span class="c"># Text in, a probability for every possible next token out.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+
+ids = tok(<span class="s">"The capital of France is"</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+print([tok.decode(i) <span class="k">for</span> i <span class="k">in</span> ids[0]], ids[0].tolist())   <span class="c"># the pieces, and what the model sees</span>
+
+<span class="k">with</span> torch.no_grad():
+    logits = model(ids).logits                 <span class="c"># one row of scores per position</span>
+print(<span class="s">"logits:"</span>, tuple(logits.shape), <span class="s">"= batch x tokens x vocabulary"</span>)
+
+probs = logits[0, -1].softmax(dim=-1)          <span class="c"># the last row predicts the next token</span>
+print(<span class="s">"probabilities sum to"</span>, round(float(probs.sum()), 4))
+<span class="k">for</span> p, i <span class="k">in</span> zip(*probs.topk(5)):
+    print(<span class="s">f"</span>{tok.decode(i)!r:<span class="s">&gt;12</span>}<span class="s">  </span>{p:<span class="s">.3f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>['The', ' capital', ' of', ' France', ' is'] [504, 3575, 282, 4649, 314]
+logits: (1, 5, 49152) = batch x tokens x vocabulary
+probabilities sum to 1.0
+    ' Paris'  0.469
+      ' the'  0.266
+  ' located'  0.083
+   ' called'  0.018
+       ' Le'  0.015</code></pre>
+<p>Five tokens went in. The logits have one row per token and 49,152 columns. The last row, after the softmax, puts 47% on " Paris". The model did not answer the question. It reported how likely each continuation is.</p>
+<p>The second example measures what the worked example above reported: the cost of one sentence in four languages.</p>
+<pre class="code"><code><span class="c"># The same sentence in four languages: what it costs in tokens.</span>
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained(<span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>)
+sentences = {
+    <span class="s">"English"</span>: <span class="s">"Addis Ababa is the capital of Ethiopia."</span>,
+    <span class="s">"French"</span>: <span class="s">"Addis-Abeba est la capitale de l'Éthiopie."</span>,
+    <span class="s">"Swahili"</span>: <span class="s">"Addis Ababa ni mji mkuu wa Ethiopia."</span>,
+    <span class="s">"Amharic"</span>: <span class="s">"አዲስ አበባ የኢትዮጵያ ዋና ከተማ ናት።"</span>,
+}
+print(<span class="s">f"</span>{<span class="s">''</span>:<span class="s">8</span>}<span class="s"> </span>{<span class="s">'words'</span>:<span class="s">&gt;5</span>}<span class="s"> </span>{<span class="s">'chars'</span>:<span class="s">&gt;5</span>}<span class="s"> </span>{<span class="s">'bytes'</span>:<span class="s">&gt;5</span>}<span class="s"> </span>{<span class="s">'tokens'</span>:<span class="s">&gt;6</span>}<span class="s"> </span>{<span class="s">'tokens/word'</span>:<span class="s">&gt;11</span>}<span class="s">"</span>)
+<span class="k">for</span> lang, s <span class="k">in</span> sentences.items():
+    n = len(tok(s).input_ids)
+    words = len(s.split())
+    print(<span class="s">f"</span>{lang:<span class="s">8</span>}<span class="s"> </span>{words:<span class="s">5</span>}<span class="s"> </span>{len(s):<span class="s">5</span>}<span class="s"> </span>{len(s.encode()):<span class="s">5</span>}<span class="s"> </span>{n:<span class="s">6</span>}<span class="s"> </span>{n / words:<span class="s">11.1f</span>}<span class="s">"</span>)
+
+pieces = tok.convert_ids_to_tokens(tok(<span class="s">"አዲስ"</span>).input_ids)
+print(<span class="s">"the Amharic word for 'new' becomes"</span>, len(pieces), <span class="s">"tokens of raw bytes:"</span>, pieces)
+</code></pre><pre class="out"><code>         words chars bytes tokens tokens/word
+English      7    39    39     10         1.4
+French       6    42    43     18         3.0
+Swahili      7    36    36     13         1.9
+Amharic      6    25    65     60        10.0
+the Amharic word for 'new' becomes 9 tokens of raw bytes: ['á', 'Ĭ', 'ł', 'á', 'ĭ', '²', 'á', 'Ī', 'µ']</code></pre>
+<p>The last line shows why. The three letters of the Amharic word are nine bytes, and each byte became a token.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p>The unequal cost of tokens across languages has moved from a known nuisance to a measured one. A 2026 study of inference energy found that energy per output token varied by up to 8.3 times across languages, driven by costlier tokens for rare scripts and by longer outputs for low-resource languages.<sup class="cite">[<a href="#ref-5">5</a>]</sup> A comparison of tokenisers on 11 Southeast Asian languages starts from the same diagnosis, that byte-level BPE structurally favours high-resource languages and Latin scripts, and trains otherwise identical 1.5-billion-parameter models to test fairer alternatives.<sup class="cite">[<a href="#ref-6">6</a>]</sup></p>
+<p>Some of the gap is not about data at all. Tokenisers that inherit GPT-2's rule for what counts as a word split text in many South and Southeast Asian scripts at every vowel sign, before any merging happens. Because merges never cross those splits, the damage persists whatever the vocabulary size or the training text.<sup class="cite">[<a href="#ref-7">7</a>]</sup> If you train a tokeniser for such a script, check the pre-tokenisation step first.</p>
+<p>The more radical answer is to drop the fixed vocabulary. The Byte Latent Transformer reads raw bytes and groups them into patches of varying length, spending more computation where the next byte is hard to predict, and reported matching token-based models at scale.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Byte-level models bring their own mismatch for word-level tasks in non-Latin scripts, and work continues on bridging byte models to existing subword models without retraining from scratch.<sup class="cite">[<a href="#ref-9">9</a>]</sup> As of late 2026, the models most people use still read tokens.</p>
+<div class="note insight"><b>Insight</b>
+<p>The model never outputs text. It outputs a probability for each possible next token, and text appears only when something picks from those probabilities. The next primer post is about that picking. Later it turns out to be where reinforcement learning gets its variety.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>Text becomes tokens, and tokens become numbers. The model only ever sees the numbers.</li>
+<li>The model maps the tokens so far to a logit per vocabulary entry. Softmax turns logits into probabilities.</li>
+<li>Everything the model can use sits in its context window.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>A vocabulary has 50,000 tokens. How many numbers does the model output for the next position, and what do they add up to after the softmax?</span></summary><div class="ans"><p>50,000 logits, one per token. After the softmax they are probabilities, so they add up to 1.</p></div></details><details><summary><span>Three tokens have logits \((1,\ 1,\ 1)\). What are their probabilities? What if all three logits were 5?</span></summary><div class="ans"><p>One third each, both times. The softmax depends only on the gaps between logits, and here there are none.</p></div></details><details><summary><span>Why can the same sentence cost more tokens in Amharic than in English?</span></summary><div class="ans"><p>The vocabulary was built mostly from English text. Words it has rarely seen are not single entries, so they are split into several smaller pieces.</p></div></details><details><summary><span>A model has a vocabulary of 49,152 tokens and reads a prompt of 5 tokens. How many logits does one forward pass produce, and how many of them are used to pick the next token?</span></summary><div class="ans"><p>\(5 \times 49{,}152 = 245{,}760\) logits, one row of 49,152 per position. Only the last row is used when generating. Training uses every row.</p></div></details><details><summary><span>A sentence costs 10 tokens in English and 60 in Amharic with the same tokeniser. If the context window is 8,192 tokens, roughly how many such sentences fit in each language?</span></summary><div class="ans"><p>About 819 in English and about 136 in Amharic. The window is counted in tokens, so a language that needs six times the tokens fits one sixth of the text.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Rico Sennrich, Barry Haddow and Alexandra Birch (2015). <a href="https://arxiv.org/abs/1508.07909">Neural Machine Translation of Rare Words with Subword Units</a>. arXiv:1508.07909.</li><li id="ref-2">Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. (2017). <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>. arXiv:1706.03762.</li><li id="ref-3">Loubna Ben Allal, Anton Lozhkov, Elie Bakouch, et al. (2025). <a href="https://arxiv.org/abs/2502.02737">SmolLM2: When Smol Goes Big -- Data-Centric Training of a Small Language Model</a>. arXiv:2502.02737.</li><li id="ref-4">Gemini Team, Petko Georgiev, Ving Ian Lei, et al. (2024). <a href="https://arxiv.org/abs/2403.05530">Gemini 1.5: Unlocking multimodal understanding across millions of tokens of context</a>. arXiv:2403.05530.</li><li id="ref-5">Naihao Deng, Alissa Shen, Yiming Feng, et al. (2026). <a href="https://arxiv.org/abs/2606.21869">The Language-Energy Divide: Measuring Energy Costs of Multilingual LLM Inference</a>. arXiv:2606.21869.</li><li id="ref-6">Kieron Seven Jun Wei Lee, Muhammad Reza Qorib, Andrew Ivan Soegeng and Hwee Tou Ng (2026). <a href="https://arxiv.org/abs/2606.15044">Equity with Efficiency: An Empirical Study of Tokenizers for Multilingual Large Language Models</a>. arXiv:2606.15044.</li><li id="ref-7">Sajal Regmi, Siddhartha Pudasaini and Chetan Phakami Pun (2026). <a href="https://arxiv.org/abs/2608.26449">Vowel Signs Are Not Letters: A Pre-tokenization Ceiling on Multilingual Tokenizer Fertility</a>. arXiv:2608.26449.</li><li id="ref-8">Artidoro Pagnoni, Ram Pasunuru, Pedro Rodriguez, et al. (2024). <a href="https://arxiv.org/abs/2412.09871">Byte Latent Transformer: Patches Scale Better Than Tokens</a>. arXiv:2412.09871.</li><li id="ref-9">Sanjeev Kumar, Atsuki Yamaguchi and Nikolaos Aletras (2026). <a href="https://arxiv.org/abs/2608.27658">When Tokenizers Fail: Byte-Level Chunking for Zero-Shot Transfer to Low-Resource Languages</a>. arXiv:2608.27658.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="../index.html"><small>&larr; Back</small>All posts</a><a class="next" href="00b-generation.html"><small>Next &rarr;</small>Generating text, one token at a time</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

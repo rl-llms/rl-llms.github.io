@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DPO: the reward model disappears | Field notes on RL for LLMs</title>
+<meta name="description" content="A page of algebra turns a full RL loop into one supervised loss.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 2 &middot; Learning from preferences</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html" class="here" aria-current="page"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 2 &middot; Post 8 of 30</div><h1>DPO: the reward model disappears</h1><p class="lede">A page of algebra turns a full RL loop into one supervised loss.</p><div class="meta"><span>10 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="08-dpo" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="Two papers feed a robot directly; the judge box is crossed out"><g filter="url(#pw-wash)"><ellipse class="wash w-indigo" cx="120" cy="160" rx="90" ry="65" transform="rotate(0 120 160)"/><ellipse class="wash w-sage" cx="370" cy="170" rx="80" ry="60" transform="rotate(0 370 170)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><rect class="ink" x="70" y="110" width="52" height="68" rx="3"/><path class="ink thin" d="M77 123 q10 -3 19 0 t19 0"/><path class="ink thin" d="M77 133 q10 -3 19 0 t19 0"/><path class="ink thin" d="M77 143 q10 -3 19 0 t19 0"/><g transform="translate(112 166) rotate(0) scale(0.9)"><path class="ink" d="M-7 0 L-2 6 L8 -8"/></g><rect class="ink" x="138" y="124" width="52" height="68" rx="3"/><path class="ink thin" d="M145 137 q10 -3 19 0 t19 0"/><path class="ink thin" d="M145 147 q10 -3 19 0 t19 0"/><path class="ink thin" d="M145 157 q10 -3 19 0 t19 0"/><g transform="translate(179 180) rotate(0) scale(0.8)"><path class="ink" d="M-6 -6 L6 6 M6 -6 L-6 6"/></g><path class="ink" d="M204 160 L300 176 M292.6 170.8 L300 176 L291.4 178.5"/><g transform="translate(352 236) rotate(0) scale(1.1)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -30 L-22 -24 L-12 -20 M14 -30 L22 -24 L12 -20"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><rect class="ink" x="206" y="52" width="68" height="46" rx="8"/><path class="ink thin" d="M200 46 L280 104 M280 46 L200 104"/><text x="240" y="124" text-anchor="middle" class="small">no reward model</text></g></svg></div><figcaption>skip the judge, learn from the pair</figcaption></figure><h2>A shortcut hiding in the algebra</h2>
+<p>RLHF trains a reward model from comparisons, then runs a long, delicate RL loop against it. Direct Preference Optimization (DPO)<sup class="cite">[<a href="#ref-1">1</a>]</sup> asks whether the middle step is needed. If we already know the form of the policy that RL would converge to, perhaps we can fit that policy to the comparisons directly.</p>
+<p>We do know the form. It was the closed-form optimum at the centre of the last post.</p>
+
+<h2>The derivation in three moves</h2>
+<p><strong>Move 1.</strong> Start from the RLHF optimum:</p>
+<div class="eq">$$\pi^\ast(y \mid x) = \frac{1}{Z(x)}\, \pi_\text{ref}(y \mid x)\, \exp\!\Big(\frac{r(x, y)}{\beta}\Big)$$</div>
+<p><strong>Move 2.</strong> Solve it for the reward. Take logs and rearrange:</p>
+<div class="eq">$$r(x, y) = \beta \log \frac{\pi^\ast(y \mid x)}{\pi_\text{ref}(y \mid x)} + \beta \log Z(x)$$</div>
+<p>This says that any policy implies a reward function: the log of how much more likely it makes a response than the reference did. The awkward \(Z(x)\) term depends only on the prompt.</p>
+<p><strong>Move 3.</strong> Substitute into the Bradley-Terry loss from <a href="06-reward-models.html">post 06</a>. That loss uses only the <em>difference</em> of two rewards for the same prompt, so \(Z(x)\) cancels:</p>
+<div class="eq">$$\mathcal{L}_\text{DPO}(\theta) = -\,\mathbb{E}_{(x,\, y_w,\, y_l)}\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_\text{ref}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_\text{ref}(y_l \mid x)}\right)\right]$$</div>
+<p>No reward model. No sampling. No critic. One loss on a fixed dataset of pairs, trained like any classifier. The policy is its own reward model.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 252" role="img" aria-label="Two pipelines. RLHF trains a reward model on the pairs, then runs a PPO loop that samples, scores and updates with four networks. DPO feeds the same pairs into one loss computed from the policy and a frozen reference, and produces the policy directly."><g filter="url(#pw-ink)"><rect class="b dash" x="10" y="10" width="700" height="120" rx="12"/><rect class="b paper " x="20" y="38" width="130" height="52" rx="8"/><rect class="b ochre " x="176" y="38" width="140" height="52" rx="8"/><rect class="b madder " x="342" y="38" width="220" height="52" rx="8"/><rect class="b sage " x="588" y="38" width="112" height="52" rx="8"/><path class="a" d="M150 64 L176 64" marker-end="url(#dg-arrow)"/><path class="a" d="M316 64 L342 64" marker-end="url(#dg-arrow)"/><path class="a" d="M562 64 L588 64" marker-end="url(#dg-arrow)"/><path class="a dash" d="M530 90 L530 104 L374 104 L374 90" marker-end="url(#dg-arrow)"/><rect class="b dash" x="10" y="146" width="700" height="96" rx="12"/><rect class="b paper " x="20" y="174" width="130" height="52" rx="8"/><rect class="b indigo " x="176" y="174" width="386" height="52" rx="8"/><rect class="b sage " x="588" y="174" width="112" height="52" rx="8"/><path class="a" d="M150 200 L176 200" marker-end="url(#dg-arrow)"/><path class="a" d="M562 200 L588 200" marker-end="url(#dg-arrow)"/></g><g><text x="22" y="30.5" text-anchor="start" class="s">RLHF: a learned reward model, then an online loop</text><text x="85.0" y="60.5" text-anchor="middle">preference pairs</text><text x="85.0" y="79.5" text-anchor="middle" class="s">x, yw, yl</text><text x="246.0" y="60.5" text-anchor="middle">reward model rφ</text><text x="246.0" y="79.5" text-anchor="middle" class="s">Bradley-Terry</text><text x="452.0" y="60.5" text-anchor="middle">PPO: sample, score, update</text><text x="452.0" y="79.5" text-anchor="middle" class="s">policy, value, πref, rφ</text><text x="644.0" y="68.5" text-anchor="middle">policy πθ</text><text x="452" y="125.5" text-anchor="middle" class="s">many rounds of fresh samples</text><text x="22" y="166.5" text-anchor="start" class="s">DPO: one supervised loss on the same fixed pairs</text><text x="85.0" y="196.5" text-anchor="middle">preference pairs</text><text x="85.0" y="215.5" text-anchor="middle" class="s">x, yw, yl</text><text x="369.0" y="196.5" text-anchor="middle">DPO loss</text><text x="369.0" y="215.5" text-anchor="middle" class="s">four log-probabilities per pair; πref frozen and cached</text><text x="644.0" y="204.5" text-anchor="middle">policy πθ</text></g></svg><figcaption>what DPO removes: the reward model and the sampling loop</figcaption></figure>
+<p>The quantity inside the loss has a name. The DPO paper calls \(\hat{r}_\theta(x, y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}\) the <strong>implicit reward</strong>: the reward for which the current policy would be the RLHF optimum, up to the prompt-only term that cancels.<sup class="cite">[<a href="#ref-1">1</a>]</sup> It is useful in practice. You can read it off any DPO-trained model with two forward passes, log it during training, and check whether it ranks held-out pairs the way people did. The code at the end of this post does exactly that.</p>
+<p>Two assumptions came in with the algebra. The preferences are taken to follow the Bradley-Terry model of <a href="06-reward-models.html">post 06</a>, and the target is the KL-regularised optimum of <a href="07-rlhf.html">post 07</a> with the same \(\beta\). Under those assumptions, and with enough data and capacity, DPO is not a different objective, only a different route to the same solution, which is why the same \(\beta\) appears in both.</p>
+
+
+<h2>Reading the loss</h2>
+<p>Write \(\Delta_w\) for the winner's log-ratio against the reference and \(\Delta_l\) for the loser's. The loss depends only on the margin \(u = \beta(\Delta_w - \Delta_l)\). Its gradient is weighted by \(\sigma(-u)\), which is close to 1 when the model ranks the pair wrongly and close to 0 when it already ranks it right. Hard pairs pull; easy pairs fade out.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>At initialisation the policy equals the reference, so both log-ratios are 0, the margin is 0, and the loss is \(-\ln \sigma(0) = \ln 2 = 0.693\).</p>
+<p>After some training the winner's log-ratio is \(+0.8\) and the loser's is \(-0.6\). With \(\beta = 1\) the margin is \(1.4\). The loss is \(-\ln \sigma(1.4) = -\ln 0.802 = 0.220\), and the gradient weight has fallen to \(\sigma(-1.4) = 0.198\).</p>
+<p>In probability terms: the winner is now \(e^{0.8} = 2.2\) times more likely than under the reference, and the loser \(e^{-0.6} = 0.55\) times as likely.</p></div>
+
+<div data-widget="dpo"></div>
+
+<h2>The gradient, term by term</h2>
+<p>Differentiating the loss gives the paper's own reading of what an update does:<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<div class="eq">$$\nabla_\theta \mathcal{L}_\text{DPO} = -\beta\, \mathbb{E}\Big[\underbrace{\sigma\big(\hat{r}_\theta(x, y_l) - \hat{r}_\theta(x, y_w)\big)}_{\text{weight}}\,\big(\nabla_\theta \log \pi_\theta(y_w \mid x) - \nabla_\theta \log \pi_\theta(y_l \mid x)\big)\Big]$$</div>
+<p>The bracket raises the log-probability of the winner and lowers the loser's. The weight in front is \(\sigma(-u)\): large when the implicit reward orders the pair wrongly, small when it already orders it right. The authors report that this weight matters. A naive version without it can make the language model degenerate.<sup class="cite">[<a href="#ref-1">1</a>]</sup> Without the weight, every pair pushes as hard on step 1000 as on step 1, and pushing the loser's probability down has no floor.</p>
+<p>Note what the gradient does not contain: any term that keeps \(\log \pi_\theta(y_w \mid x)\) itself from falling. Only the difference is constrained. Both log-probabilities can fall, as long as the loser's falls faster. That is allowed by the algebra and, as the code below shows, it is what happens.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 280" role="img" aria-label="One DPO step. A pair goes through the trained policy and the frozen reference, giving four log-probabilities. Subtracting reference from policy gives the two log-ratios, their scaled difference is the margin u, and the loss is minus log sigmoid of u."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="100" width="130" height="56" rx="8"/><rect class="b indigo " x="184" y="40" width="150" height="56" rx="8"/><rect class="b paper " x="184" y="160" width="150" height="56" rx="8"/><path class="a" d="M150 128 L167 128 L167 68 L184 68" marker-end="url(#dg-arrow)"/><path class="a" d="M150 128 L167 128 L167 188 L184 188" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="370" y="24" width="140" height="38" rx="8"/><path class="a" d="M510 43 L530 43 L530 98 L550 98" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="370" y="74" width="140" height="38" rx="8"/><path class="a" d="M510 93 L530 93 L530 98 L550 98" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="370" y="146" width="140" height="38" rx="8"/><path class="a" d="M510 165 L530 165 L530 98 L550 98" marker-end="url(#dg-arrow)"/><rect class="b  mono" x="370" y="196" width="140" height="38" rx="8"/><path class="a" d="M510 215 L530 215 L530 98 L550 98" marker-end="url(#dg-arrow)"/><path class="a" d="M334 68 L352 68 L352 43 L370 43" marker-end="url(#dg-arrow)"/><path class="a" d="M334 68 L352 68 L352 93 L370 93" marker-end="url(#dg-arrow)"/><path class="a" d="M334 188 L352 188 L352 165 L370 165" marker-end="url(#dg-arrow)"/><path class="a" d="M334 188 L352 188 L352 215 L370 215" marker-end="url(#dg-arrow)"/><rect class="b  " x="550" y="70" width="150" height="56" rx="8"/><rect class="b madder " x="550" y="170" width="150" height="56" rx="8"/><path class="a" d="M625 126 L625 170" marker-end="url(#dg-arrow)"/></g><g><text x="85.0" y="124.5" text-anchor="middle">one pair</text><text x="85.0" y="143.5" text-anchor="middle" class="s">x, yw, yl</text><text x="259.0" y="64.5" text-anchor="middle">policy πθ</text><text x="259.0" y="83.5" text-anchor="middle" class="s">trained</text><text x="259.0" y="184.5" text-anchor="middle">reference πref</text><text x="259.0" y="203.5" text-anchor="middle" class="s">frozen, cached</text><text x="440.0" y="47.5" text-anchor="middle" class="m">log πθ(yw | x)</text><text x="440.0" y="97.5" text-anchor="middle" class="m">log πθ(yl | x)</text><text x="440.0" y="169.5" text-anchor="middle" class="m">log πref(yw | x)</text><text x="440.0" y="219.5" text-anchor="middle" class="m">log πref(yl | x)</text><text x="625.0" y="94.5" text-anchor="middle">log-ratios Δw, Δl</text><text x="625.0" y="113.5" text-anchor="middle" class="s">policy minus reference</text><text x="625.0" y="194.5" text-anchor="middle">loss −log σ(u)</text><text x="625.0" y="213.5" text-anchor="middle" class="s">u = β (Δw − Δl)</text><text x="360" y="266.5" text-anchor="middle" class="s">each step: two forward passes of the policy per pair; the reference was run once, before training</text></g></svg><figcaption>one DPO step: four log-probabilities, two of them cached</figcaption></figure>
+
+<h2>What the paper measured</h2>
+<p>The DPO paper tested three tasks with models up to 6B parameters: steering IMDb movie-review continuations towards positive sentiment, summarising Reddit posts (TL;DR), and single-turn dialogue on the Anthropic HH data.<sup class="cite">[<a href="#ref-1">1</a>]</sup> On TL;DR, DPO, PPO and a baseline fine-tuned only on the preferred answers all started from the same GPT-J SFT model. Judged by GPT-4 against the reference summaries, DPO won about 61% of the time at sampling temperature 0, against 57% for PPO at its best temperature. DPO was also much more robust to the sampling temperature: PPO's win rate could fall to that of the base GPT-J at high temperatures. The authors add that they did not meaningfully tune DPO's \(\beta\).<sup class="cite">[<a href="#ref-1">1</a>]</sup></p>
+<p>The settings are as plain as the method: \(\beta = 0.1\) by default (0.5 for TL;DR), batch size 64, the RMSprop optimiser with learning rate \(10^{-6}\), warmed up linearly over 150 steps.<sup class="cite">[<a href="#ref-1">1</a>]</sup> There is no reward model to train, no value model, and no sampling during training.</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>What does \(\beta\) do to one pair? Say training has made the winner's log-ratio \(+1\) and the loser's \(-1\), so \(\Delta_w - \Delta_l = 2\).</p>
+<p>With \(\beta = 0.1\): margin \(u = 0.2\), loss \(-\ln \sigma(0.2) = 0.598\), weight \(\sigma(-0.2) = 0.450\). The pair is still pulling hard.</p>
+<p>With \(\beta = 0.5\): \(u = 1.0\), loss 0.313, weight 0.269. The same movement counts for more, so the pair fades sooner.</p>
+<p>A small \(\beta\) demands that the policy move further from the reference before a pair is satisfied, which is the same trade the KL coefficient makes in <a href="07-rlhf.html">post 07</a>.</p></div>
+<h2>What DPO costs and what it cannot do</h2>
+<p>Each training example needs four log-probabilities: winner and loser, under the policy and under the frozen reference. The reference terms can be computed once and cached. That is the whole bill, which is why DPO became the default alignment method for open models.<sup class="cite">[<a href="#ref-2">2</a>]</sup></p>
+<p>The savings come from being <strong>offline</strong>, and so do the limits.</p>
+<ul>
+<li><strong>It cannot discover.</strong> The model never sees the consequences of its own samples. Its loss sees only responses that are already in the dataset, so it cannot reward a better answer the model might have written, and it does not control where the probability it moves ends up (see likelihood displacement below).<sup class="cite">[<a href="#ref-3">3</a>]</sup> This is why DPO aligns models well and did not produce reasoning models.</li>
+<li><strong>It needs a contrast.</strong> Every example requires a worse alternative. That is natural for tone and safety. It is awkward for a 200-step agent trajectory.</li>
+</ul>
+
+<h2>Where DPO goes wrong</h2>
+<p><strong>Likelihood displacement.</strong> Practitioners noticed early that the probability of the preferred responses often falls during DPO training. Razin and colleagues named this likelihood displacement and showed it can be catastrophic: the mass can move to responses with the opposite meaning. Training a model to prefer "No" over "Never" can sharply raise the probability of "Yes". On safety data it cut the refusal rate of Llama-3-8B-Instruct from 74.4% to 33.4%. They trace it to preferred and rejected responses with similar embeddings, and filtering those pairs out helped.<sup class="cite">[<a href="#ref-3">3</a>]</sup></p>
+<p><strong>Length.</strong> Like RLHF, DPO exploits the verbosity bias of its preference data. One study found significant length exploitation in DPO and a simple regulariser against it; controlling for length improved win rates by up to 20% on summarisation and dialogue.<sup class="cite">[<a href="#ref-4">4</a>]</sup></p>
+<p><strong>Stale data.</strong> The pairs are collected before training, often from a different model, and never updated, so as the policy changes the training becomes off-policy. Sampling two responses from the current model at every iteration and having an LLM pick the better one, a method called online AI feedback, beat both offline DPO and RLHF in human evaluation.<sup class="cite">[<a href="#ref-5">5</a>]</sup> This is the iterated recipe of the Insight below, measured.</p>
+<p><strong>Against PPO.</strong> Head-to-head studies favour well-tuned PPO. One found PPO surpassing the other alignment methods in every testbed it tried, from dialogue to competition code.<sup class="cite">[<a href="#ref-6">6</a>]</sup> Another, varying the data, the algorithm, the reward model and the prompts one at a time, found PPO ahead of DPO by up to 2.5% in maths and 1.2% in general domains, but also that the quality of the preference data mattered more than the choice of algorithm.<sup class="cite">[<a href="#ref-7">7</a>]</sup> DPO wins on cost and simplicity. It is not free accuracy.</p>
+
+<h2>In code</h2>
+<p>DPO on the 135M chat model. Eight training pairs with toy labels: a right answer chosen, a wrong one rejected. The reference log-probabilities are computed once, before training, and cached; the policy is the whole model, trained with Adam. At every step the code checks that autograd's gradient on \(\log \pi_\theta(y_w \mid x)\) equals \(-\beta\,\sigma(-u)/B\), the weight from the formula above, and it prints the average log-ratios of winners and losers. Four more pairs are held out.</p>
+<pre class="code"><code><span class="c"># DPO on the 135M chat model: four log-probabilities per pair, one logistic loss.</span>
+<span class="k">import</span> torch, torch.nn.functional <span class="k">as</span> F
+<span class="k">from</span> transformers <span class="k">import</span> AutoModelForCausalLM, AutoTokenizer
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+policy = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32)
+data = [s.split(<span class="s">"|"</span>) <span class="k">for</span> s <span class="k">in</span> [                <span class="c"># prompt | chosen y_w | rejected y_l (toy)</span>
+    <span class="s">"Capital of Ethiopia?|Addis Ababa.|Nairobi."</span>, <span class="s">"What is 7 times 8?|56.|54."</span>,
+    <span class="s">"Legs on a spider?|Eight.|Six."</span>, <span class="s">"Square root of 81?|9.|8."</span>,
+    <span class="s">"Planet nearest the Sun?|Mercury.|Venus."</span>, <span class="s">"Who wrote Hamlet?|Shakespeare.|Dickens."</span>,
+    <span class="s">"Source of the Blue Nile?|Lake Tana.|Lake Victoria."</span>, <span class="s">"Days in a week?|Seven.|Five."</span>,
+    <span class="s">"Largest ocean?|Pacific.|Atlantic."</span>, <span class="s">"What is 15 + 27?|42.|43."</span>,
+    <span class="s">"Gas plants take in?|Carbon dioxide.|Oxygen."</span>, <span class="s">"What is H2O?|Water.|Salt."</span>]]
+train, held, beta = data[:8], data[8:], 0.1    <span class="c"># 0.1: the DPO paper's default</span>
+
+<span class="k">def</span> logp(x, y):                                <span class="c"># log pi(y | x), summed over y's tokens</span>
+    m = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: x}]
+    n = tok.apply_chat_template(m, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>,
+                                return_dict=<span class="k">True</span>)[<span class="s">"input_ids"</span>].shape[1]
+    ids = tok.apply_chat_template(m + [{<span class="s">"role"</span>: <span class="s">"assistant"</span>, <span class="s">"content"</span>: y}],
+                                  return_tensors=<span class="s">"pt"</span>, return_dict=<span class="k">True</span>)[<span class="s">"input_ids"</span>]
+    lp = policy(ids).logits[0, :-1].log_softmax(-1).gather(-1, ids[0, 1:, <span class="k">None</span>])
+    <span class="k">return</span> lp[n - 1:].sum()
+
+<span class="k">def</span> batch(d):                                  <span class="c"># log-probs of all winners, all losers</span>
+    <span class="k">return</span> [torch.stack([logp(x, p[i]) <span class="k">for</span> x, *p <span class="k">in</span> d]) <span class="k">for</span> i <span class="k">in</span> (0, 1)]
+
+<span class="k">with</span> torch.no_grad():                          <span class="c"># the frozen reference: computed once, cached</span>
+    ref_w, ref_l = batch(train); hr_w, hr_l = batch(held)
+opt = torch.optim.Adam(policy.parameters(), lr=1e-5)
+<span class="k">for</span> step <span class="k">in</span> range(7):
+    lw, ll = batch(train); lw.retain_grad()
+    dw, dl = lw - ref_w, ll - ref_l            <span class="c"># log-ratios against the reference</span>
+    u = beta * (dw - dl)                       <span class="c"># the margin</span>
+    loss = -F.logsigmoid(u).mean()
+    opt.zero_grad(); loss.backward()
+    want = -beta * torch.sigmoid(-u) / len(train)            <span class="c"># d loss / d log pi(y_w)</span>
+    <span class="k">assert</span> torch.allclose(lw.grad, want, atol=1e-7)
+    <span class="k">if</span> step % 2 == 0:
+        print(<span class="s">f"</span><span class="s">step </span>{step}<span class="s">: loss </span>{loss.item():<span class="s">.4f</span>}<span class="s">  margin </span>{u.mean():<span class="s">.3f</span>}<span class="s">  winner </span><span class="s">"</span>
+              <span class="s">f"</span><span class="s">log-ratio </span>{dw.mean():<span class="s">+.3f</span>}<span class="s">  loser </span>{dl.mean():<span class="s">+.3f</span>}<span class="s">  weight </span><span class="s">"</span>
+              <span class="s">f"</span>{torch.sigmoid(-u).mean():<span class="s">.3f</span>}<span class="s">"</span>)
+    opt.step()
+<span class="k">with</span> torch.no_grad():
+    hw, hl = batch(held); r_w, r_l = beta * (hw - hr_w), beta * (hl - hr_l)   <span class="c"># implicit</span>
+    print(<span class="s">f"</span><span class="s">held-out pairs ranked right by the implicit reward: </span>{(r_w &gt; r_l).sum()}<span class="s"> of 4,</span><span class="s">"</span>
+          <span class="s">f"</span><span class="s"> winner log-ratio </span>{(hw - hr_w).mean():<span class="s">+.3f</span>}<span class="s">, loser </span>{(hl - hr_l).mean():<span class="s">+.3f</span>}<span class="s">"</span>)
+</code></pre><pre class="out"><code>step 0: loss 0.6931  margin 0.000  winner log-ratio +0.000  loser +0.000  weight 0.500
+step 2: loss 0.4880  margin 0.501  winner log-ratio -0.513  loser -5.518  weight 0.381
+step 4: loss 0.3590  margin 0.938  winner log-ratio -1.322  loser -10.698  weight 0.294
+step 6: loss 0.2630  margin 1.370  winner log-ratio -1.755  loser -15.455  weight 0.224
+held-out pairs ranked right by the implicit reward: 2 of 4, winner log-ratio -5.173, loser -5.052</code></pre>
+<p>Step 0 is the worked example from the start of this post: the policy equals the reference, so the margin is 0, the loss is \(\ln 2 = 0.6931\) and the weight is 0.5. The loss then falls steadily and the weight with it, as easy pairs fade. Now read the log-ratios. The margin grew because the losers fell by 15.5 nats on average, while the winners also <em>fell</em>, by 1.755 nats: each right answer is now about \(e^{-1.755} = 0.17\) times as likely as under the reference. That is likelihood displacement on a real model, after six small steps. The held-out pairs are worse. The implicit reward ranks only 2 of 4 correctly, and the chosen and rejected answers each lost about 5 nats, so their probability went to sequences that appear in neither pair. Eight pairs teach this model to push particular strings down, not to prefer right answers.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Where the displaced probability goes.</strong> A 2025 analysis shows that the mass lost by preferred responses can shift towards out-of-distribution responses, a failure it calls catastrophic preference shift, and that it is shared across Bradley-Terry-style direct methods; SimPO's reasoning accuracy fell from 73.5% to 37.5% in one case.<sup class="cite">[<a href="#ref-8">8</a>]</sup> A 2026 study finds that much of DPO's change in likelihood comes from a small set of outlier tokens, and that a regulariser keeping the length-normalised probabilities of chosen and rejected responses in place gave better trade-offs between generation quality and general benchmarks.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p><strong>What the data must contain.</strong> DPO's solution and its convergence depend on the support and quality of the distribution that generated the pairs, and more frequent high-quality responses strengthen the gradient signal, a theoretical argument for online DPO.<sup class="cite">[<a href="#ref-10">10</a>]</sup> The pairs need not be strong, only different. The delta learning hypothesis says the quality gap between two weak responses is enough: pairing a 3B model's answers with a 1.5B model's, and preference-tuning an 8B model on them, matched Tülu 3, which relies on much stronger supervisors such as GPT-4o.<sup class="cite">[<a href="#ref-11">11</a>]</sup></p>
+<p><strong>When the model of preferences is wrong.</strong> Bradley-Terry assumes preferences can be explained by one score per response. A 2026 theory measures how far real preferences are from that with a "triangle-curl" of their log-odds, and shows that this error is structural: a bigger network removes the other approximation error but leaves this one unchanged.<sup class="cite">[<a href="#ref-12">12</a>]</sup> Preferences that go round in a circle (A over B, B over C, C over A) are the extreme case: no single score per response can fit them. <a href="09-dpo-family.html">Post 09</a> covers losses built on other assumptions.</p>
+<p><strong>Offline is not always worse.</strong> In verifiable-reward training, a short GRPO warm-up followed by building a fixed preference set and running offline DPO matched or beat GRPO at much lower compute in one 2026 study. The number of pairs mattered less than how informative they were.<sup class="cite">[<a href="#ref-13">13</a>]</sup> The line between online RL and offline preference learning is a question of where the pairs come from.</p>
+<div class="note insight"><b>Insight</b>
+<p>The usual fix for the first limit is to iterate: sample from the current policy, have a judge pick winners, run DPO, repeat. At that point you have rebuilt on-policy RL, with a contrastive loss in place of a policy gradient. The boundary between "preference optimisation" and "RL" is thinner than the names suggest.</p></div>
+
+<div class="note recap"><b>Take away</b><ul>
+<li>The RLHF optimum can be inverted to express reward through the policy.</li>
+<li>Plugging that into the pairwise loss cancels the partition function and removes the reward model.</li>
+<li>DPO is cheap and stable because it is offline, and limited for the same reason.</li></ul></div>
+<section class="quiz"><h2>Check yourself</h2><details><summary><span>What is the DPO loss at the start of training, when the policy equals the reference?</span></summary><div class="ans"><p>Both log-ratios are 0, so the margin is 0 and the loss is \(-\ln \sigma(0) = \ln 2 = 0.693\).</p></div></details><details><summary><span>Why does the awkward term \(Z(x)\) disappear from the loss?</span></summary><div class="ans"><p>It depends only on the prompt. The pairwise loss uses the difference of two rewards for the same prompt, so it cancels.</p></div></details><details><summary><span>Why can plain DPO not discover a new way of solving a problem?</span></summary><div class="ans"><p>It is offline. It never samples from the policy, so its loss sees only responses that are already in the dataset. It cannot reward a better answer the model might have written.</p></div></details><details><summary><span>With \(\beta = 0.1\), a pair has winner log-ratio \(+0.5\) and loser log-ratio \(-2.5\). What are the margin, the loss and the gradient weight? Has the winner's probability gone up or down?</span></summary><div class="ans"><p>\(u = 0.1 \times (0.5 - (-2.5)) = 0.3\). Loss \(-\ln \sigma(0.3) = -\ln 0.574 = 0.554\). Weight \(\sigma(-0.3) = 0.426\). The winner is \(e^{0.5} = 1.65\) times as likely as under the reference: up. The margin would be the same if the winner were at \(-0.5\) and the loser at \(-3.5\), which is the displacement case.</p></div></details><details><summary><span>Why does DPO need the reference model only once, before training, while PPO-based RLHF needs it at every step?</span></summary><div class="ans"><p>DPO's data are fixed pairs, so \(\log \pi_\text{ref}(y_w \mid x)\) and \(\log \pi_\text{ref}(y_l \mid x)\) never change and can be cached. PPO samples new responses at every step, and the KL penalty needs the reference's log-probabilities of those new tokens.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning and Chelsea Finn (2023). <a href="https://arxiv.org/abs/2305.18290">Direct Preference Optimization: Your Language Model is Secretly a Reward Model</a>. arXiv:2305.18290.</li><li id="ref-2">Wenyi Xiao, Zechuan Wang, Leilei Gan, et al. (2024). <a href="https://arxiv.org/abs/2410.15595">A Comprehensive Survey of Direct Preference Optimization: Datasets, Theories, Variants, and Applications</a>. arXiv:2410.15595.</li><li id="ref-3">Noam Razin, Sadhika Malladi, Adithya Bhaskar, Danqi Chen, Sanjeev Arora and Boris Hanin (2024). <a href="https://arxiv.org/abs/2410.08847">Unintentional Unalignment: Likelihood Displacement in Direct Preference Optimization</a>. arXiv:2410.08847.</li><li id="ref-4">Ryan Park, Rafael Rafailov, Stefano Ermon and Chelsea Finn (2024). <a href="https://arxiv.org/abs/2403.19159">Disentangling Length from Quality in Direct Preference Optimization</a>. arXiv:2403.19159.</li><li id="ref-5">Shangmin Guo, Biao Zhang, Tianlin Liu, et al. (2024). <a href="https://arxiv.org/abs/2402.04792">Direct Language Model Alignment from Online AI Feedback</a>. arXiv:2402.04792.</li><li id="ref-6">Shusheng Xu, Wei Fu, Jiaxuan Gao, et al. (2024). <a href="https://arxiv.org/abs/2404.10719">Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study</a>. arXiv:2404.10719.</li><li id="ref-7">Hamish Ivison, Yizhong Wang, Jiacheng Liu, et al. (2024). <a href="https://arxiv.org/abs/2406.09279">Unpacking DPO and PPO: Disentangling Best Practices for Learning from Preference Feedback</a>. arXiv:2406.09279.</li><li id="ref-8">Chengtao Jian, Kai Yang, Tianhao Gao, et al. (2025). <a href="https://arxiv.org/abs/2507.07723">Stable Preference Optimization: A Bilevel Approach to Catastrophic Preference Shift</a>. arXiv:2507.07723.</li><li id="ref-9">Shawn Im, Federico Danieli, Skyler Seto, Barry-John Theobald and Katherine Metcalf (2026). <a href="https://arxiv.org/abs/2607.16240">Normalized Rewards for Preference Optimization</a>. arXiv:2607.16240.</li><li id="ref-10">Kyung Rok Kim, Yumo Bai, Chonghuan Wang and Guanting Chen (2025). <a href="https://arxiv.org/abs/2506.04272">Understanding the Impact of Sampling Quality in Direct Preference Optimization</a>. arXiv:2506.04272.</li><li id="ref-11">Scott Geng, Hamish Ivison, Chun-Liang Li, et al. (2025). <a href="https://arxiv.org/abs/2507.06187">The Delta Learning Hypothesis: Preference Tuning on Weak Data can Yield Strong Gains</a>. arXiv:2507.06187.</li><li id="ref-12">Joel Wills, Yuanfan Li, Yiming Ying and Ding-Xuan Zhou (2026). <a href="https://arxiv.org/abs/2610.25856">Statistical Learning Theory for Direct Preference Optimization</a>. arXiv:2610.25856.</li><li id="ref-13">Richa Verma and Balaraman Ravindran (2026). <a href="https://arxiv.org/abs/2605.21266">How Much Online RL is Enough? Informative Rollouts for Offline Preference Optimization in RLVR</a>. arXiv:2605.21266.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="07-rlhf.html"><small>&larr; Previous</small>RLHF end to end</a><a class="next" href="09-dpo-family.html"><small>Next &rarr;</small>The DPO family</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>

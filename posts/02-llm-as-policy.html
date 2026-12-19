@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An LLM is already a policy | Field notes on RL for LLMs</title>
+<meta name="description" content="States, actions, trajectories and rewards, mapped onto prompts and tokens. Nothing about the architecture has to change.">
+<link rel="stylesheet" href="../assets/katex/katex.min.css">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="pw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter><filter id="pw-wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" result="d"/><feGaussianBlur in="d" stdDeviation="2.2"/></filter><marker id="dg-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dgah" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<div class="progress"></div><div class="bar"><a class="brand" href="../index.html"><i></i>Field notes on RL for LLMs</a><span class="crumb">Part 1 &middot; Foundations</span><button id="theme" type="button">Light / dark</button></div><div class="shell"><nav class="rail" aria-label="All posts">
+<h4 class="track">Before RL: how LLMs work</h4>
+<a class="other" href="../index.html#before"><span>&rarr;</span>All 16 posts</a>
+<h4 class="track">RL for LLMs</h4>
+<h4>Part 1 &middot; Foundations</h4>
+<a href="01-why-rl.html"><span>01</span>Why RL comes after pretraining</a>
+<a href="02-llm-as-policy.html" class="here" aria-current="page"><span>02</span>An LLM is already a policy</a>
+<a href="03-policy-gradient.html"><span>03</span>The policy gradient, from scratch</a>
+<a href="04-baselines.html"><span>04</span>Baselines and advantages</a>
+<a href="05-trust-regions.html"><span>05</span>Trust regions: clipping and KL</a>
+<h4>Part 2 &middot; Learning from preferences</h4>
+<a href="06-reward-models.html"><span>06</span>Reward models from comparisons</a>
+<a href="07-rlhf.html"><span>07</span>RLHF end to end</a>
+<a href="08-dpo.html"><span>08</span>DPO: the reward model disappears</a>
+<a href="09-dpo-family.html"><span>09</span>The DPO family</a>
+<a href="10-rlaif-rubrics.html"><span>10</span>AI feedback and rubric rewards</a>
+<h4>Part 3 &middot; Verifiable rewards</h4>
+<a href="11-rlvr.html"><span>11</span>RLVR: a program checks the answer</a>
+<a href="12-grpo.html"><span>12</span>GRPO, step by step</a>
+<a href="13-dead-groups-entropy.html"><span>13</span>Dead groups and entropy collapse</a>
+<a href="14-length-bias.html"><span>14</span>Length bias</a>
+<a href="15-thinking-budgets.html"><span>15</span>Thinking budgets</a>
+<a href="16-sequence-ratios.html"><span>16</span>Token ratios or sequence ratios</a>
+<a href="17-simpler-branch.html"><span>17</span>The simpler branch: RLOO and REINFORCE++</a>
+<a href="18-teaching-or-sharpening.html"><span>18</span>Teaching or sharpening?</a>
+<h4>Part 4 &middot; Designing rewards</h4>
+<a href="19-reward-ladder.html"><span>19</span>The reward ladder</a>
+<a href="20-reward-hacking.html"><span>20</span>Reward hacking</a>
+<a href="21-constraints.html"><span>21</span>Constraints: what reward must not buy</a>
+<h4>Part 5 &middot; Agents</h4>
+<a href="22-agentic-rl.html"><span>22</span>Agentic RL</a>
+<a href="23-credit-assignment.html"><span>23</span>Credit assignment</a>
+<a href="24-curriculum.html"><span>24</span>Curriculum, data mix and noisy tools</a>
+<a href="25-user-simulators.html"><span>25</span>Simulated users</a>
+<h4>Part 6 &middot; Practice</h4>
+<a href="26-engineering.html"><span>26</span>Engineering the loop</a>
+<a href="27-stale-samples.html"><span>27</span>Reusing rollouts</a>
+<a href="28-dashboard.html"><span>28</span>What to watch during a run</a>
+<a href="29-evaluation.html"><span>29</span>Evaluating after RL</a>
+<a href="30-playbook.html"><span>30</span>The playbook and the open questions</a>
+<h4 class="track">Interpretability</h4>
+<a class="other" href="../index.html#interp"><span>&rarr;</span>All 4 posts</a>
+<h4 class="track">Reference</h4>
+<a href="glossary.html">Glossary and notation</a>
+<a href="algorithms.html">Algorithms side by side</a>
+</nav><article><div class="eyebrow">Part 1 &middot; Post 2 of 30</div><h1>An LLM is already a policy</h1><p class="lede">States, actions, trajectories and rewards, mapped onto prompts and tokens. Nothing about the architecture has to change.</p><div class="meta"><span>11 min read</span><span>1 interactive</span></div><figure><div class="illo" data-img="02-llm-as-policy" data-pre="../"><svg class="illo-svg" viewBox="0 0 480 270" role="img" aria-label="A robot at a signpost whose arms have different thicknesses"><g filter="url(#pw-wash)"><ellipse class="wash w-sage" cx="240" cy="150" rx="120" ry="80" transform="rotate(0 240 150)"/><ellipse class="wash w-ochre" cx="380" cy="95" rx="60" ry="40" transform="rotate(0 380 95)"/></g><g filter="url(#pw-ink)"><path class="ink thin" d="M18 238 Q150 231 250 236 T462 238"/><g transform="translate(120 236) rotate(0) scale(1.1)"><rect class="ink" x="-18" y="-70" width="36" height="28" rx="9"/><circle class="inkfill" cx="-7" cy="-57" r="2.6"/><circle class="inkfill" cx="7" cy="-57" r="2.6"/><path class="ink thin" d="M-5 -49 Q0 -45 5 -49"/><path class="ink" d="M0 -70 L0 -80"/><circle class="ink" cx="0" cy="-83" r="3"/><rect class="ink" x="-14" y="-40" width="28" height="26" rx="6"/><path class="ink" d="M-14 -32 L-25 -20 M14 -32 L25 -20"/><path class="ink" d="M-7 -14 L-7 -1 L-12 -1 M7 -14 L7 -1 L12 -1"/></g><path class="ink" d="M240 236 L240 96"/><path class="ink" style="stroke-width:6" d="M240 110 L330 96"/><path class="ink" style="stroke-width:3" d="M240 140 L340 150"/><path class="ink thin" d="M240 170 L320 198"/><text x="372" y="100" text-anchor="middle" class="">likely</text><text x="378" y="158" text-anchor="middle" class="small">maybe</text><text x="356" y="210" text-anchor="middle" class="small">rare</text></g></svg></div><figcaption>one state, many possible next steps</figcaption></figure><h2>The vocabulary, translated</h2>
+<p>Reinforcement learning has its own words: state, action, policy, trajectory, reward.<sup class="cite">[<a href="#ref-1">1</a>]</sup> A language model already has all five. You only need the dictionary.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>RL term</th><th>In an LLM</th></tr></thead>
+<tbody>
+<tr><td>State \(s_t\)</td><td>The prompt plus every token, tool result and observation so far</td></tr>
+<tr><td>Action \(a_t\)</td><td>The next token</td></tr>
+<tr><td>Policy \(\pi_\theta(a \mid s)\)</td><td>The model's next-token distribution, with weights \(\theta\)</td></tr>
+<tr><td>Trajectory \(\tau\)</td><td>One sampled completion, or one multi-turn episode</td></tr>
+<tr><td>Reward \(R(\tau)\)</td><td>A score for the trajectory, usually given only at the end</td></tr>
+</tbody></table></div>
+<p>A policy is a rule for choosing actions. A <em>stochastic</em> policy gives a probability to each action. That is exactly the output of a language model's final softmax. So an LLM does not need to be converted into an RL agent. It is one.<sup class="cite">[<a href="#ref-2">2</a>]</sup> Only the loss function changes.</p>
+<h2>The decision process, written out</h2>
+<p>RL problems are stated as a <strong>Markov decision process</strong> (MDP): a set of states, a set of actions, a transition rule that says which state follows an action, a reward, and a horizon, the point at which an episode ends.<sup class="cite">[<a href="#ref-1">1</a>]</sup> For a single answer to a single prompt, every piece is concrete.</p>
+<p>The state is the prompt and the tokens written so far, \(s_t = (x, y_{&lt;t})\). The action is the next token, \(a_t = y_t\). The transition appends it: \(s_{t+1} = (x, y_{\le t})\). The episode ends when the policy picks the end-of-turn token, or when it reaches the length limit. The reward is zero at every step except the last. There is no discount, so the discount factor \(\gamma\), the weight on rewards that arrive later, is 1. A \(\gamma\) below 1 would shrink the final reward by \(\gamma^{T-t}\) and quietly favour short answers.</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 300" role="img" aria-label="The decision loop of a language model. The state, the prompt plus the tokens so far, goes into the policy, which samples one token. If the token ends the turn, a reward is given. Otherwise the token is appended to the state and the loop repeats. In agent tasks a tool can also append tokens, which are not actions."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="50" width="160" height="64" rx="8"/><rect class="b indigo " x="220" y="50" width="150" height="64" rx="8"/><rect class="b ochre " x="410" y="50" width="140" height="64" rx="8"/><rect class="b madder " x="590" y="50" width="110" height="64" rx="8"/><path class="a" d="M180 82 L220 82" marker-end="url(#dg-arrow)"/><path class="a" d="M370 82 L410 82" marker-end="url(#dg-arrow)"/><path class="a" d="M550 82 L590 82" marker-end="url(#dg-arrow)"/><rect class="b sage " x="410" y="170" width="140" height="56" rx="8"/><path class="a" d="M480 114 L480 170" marker-end="url(#dg-arrow)"/><path class="a" d="M480 226 L480 262 L60 262 L60 114" marker-end="url(#dg-arrow)"/><rect class="b  " x="110" y="170" width="170" height="56" rx="8"/><path class="a dash" d="M150 170 L150 114" marker-end="url(#dg-arrow)"/></g><g><text x="100.0" y="78.5" text-anchor="middle">state sₜ</text><text x="100.0" y="97.5" text-anchor="middle" class="s">prompt + tokens so far</text><text x="295.0" y="78.5" text-anchor="middle">policy πθ</text><text x="295.0" y="97.5" text-anchor="middle" class="s">one forward pass</text><text x="480.0" y="78.5" text-anchor="middle">action aₜ</text><text x="480.0" y="97.5" text-anchor="middle" class="s">sample one token</text><text x="645.0" y="78.5" text-anchor="middle">reward R</text><text x="645.0" y="97.5" text-anchor="middle" class="s">at the end only</text><text x="570" y="136.5" text-anchor="middle" class="s">end of turn</text><text x="480.0" y="194.5" text-anchor="middle">sₜ₊₁ = sₜ ⊕ aₜ</text><text x="480.0" y="213.5" text-anchor="middle" class="s">append: deterministic</text><text x="424" y="150.5" text-anchor="end" class="s">any other token</text><text x="195.0" y="194.5" text-anchor="middle">tool or user output</text><text x="195.0" y="213.5" text-anchor="middle" class="s">agents only: not actions</text><text x="270" y="288.5" text-anchor="middle" class="s">γ = 1: no discount, one reward when the episode ends</text></g></svg><figcaption>a response is an episode: the state grows by one token per step and the reward arrives once, at the end</figcaption></figure>
+<p>Three consequences follow, and the later posts lean on each of them.</p>
+<p><strong>All the randomness is in the policy.</strong> A robot's next state depends on friction and on gravity. Here the next state is fixed once the token is chosen. So the probability of a whole episode is the product of the token probabilities and nothing else, which is why \(\log \pi_\theta(y \mid x)\) below is all the gradient in <a href="03-policy-gradient.html">post 03</a> needs.</p>
+<p><strong>States never repeat.</strong> The state contains the whole history, so the Markov property, that the future depends only on the current state, holds by construction. The price is size. With a vocabulary of 49,152 tokens there are \(49{,}152^2 \approx 2.4 \times 10^9\) possible states after two tokens of response. No table of values could cover them. The network has to generalise from states it has seen to states it has not.</p>
+<p><strong>Agents break the first rule.</strong> When the model calls a tool, the tool's output is appended to the state by the environment, not chosen by the policy. Those tokens are part of the state but are not actions, so they are left out of the loss, and the transition is no longer known or deterministic (<a href="22-agentic-rl.html">post 22</a>).</p>
+<p>The framing is older than chat models. In 2019 a pretrained language model was fine-tuned with RL against a reward learned from human comparisons, for stylistic continuation and summarisation.<sup class="cite">[<a href="#ref-3">3</a>]</sup> A 2022 library and benchmark for RL on language models started from the same view of generation as sequential decision-making, and named the obstacle: a combinatorial action space that made training unstable.<sup class="cite">[<a href="#ref-4">4</a>]</sup></p>
+
+
+<h2>The probability of a whole answer</h2>
+<p>Because tokens are produced one at a time, the probability of a complete response is a product of per-token probabilities. In log space it is a sum:</p>
+<div class="eq">$$\log \pi_\theta(y \mid x) \;=\; \sum_{t=1}^{|y|} \log \pi_\theta\big(y_t \mid x,\, y_{&lt;t}\big)$$</div>
+<p>This sum is the quantity RL pushes up or down. Raising the log-probability of a response means raising, a little, the probability of each token in it given the tokens before.</p>
+
+<div class="note example"><b>Worked example</b>
+<p>Prompt: <code>2 + 2 =</code>. The model assigns 0.90 to the token <code>4</code>, and then 0.95 to the end-of-sequence token.</p>
+<p>The probability of the complete response "4" is \(0.90 \times 0.95 = 0.855\). Its log-probability is \(\ln 0.90 + \ln 0.95 = -0.105 - 0.051 = -0.157\).</p>
+<p>A 2,000-token chain of thought works the same way, with 2,000 terms. Even if every token has probability 0.99, the whole sequence has probability \(0.99^{2000} \approx 2 \times 10^{-9}\). Long answers are individually improbable, which matters later when we compare old and new policies.</p></div>
+<h2>Computing \(\log \pi_\theta(y \mid x)\) in practice</h2>
+<p>The trainer does not reuse the probabilities seen while sampling. It recomputes them with one forward pass over prompt and response together, this time keeping the computation graph for the gradient. Teacher forcing (<a href="00c-training.html">primer 3</a>) makes that one pass enough: every position is scored at once. Three details decide whether the number is right.</p>
+<p><strong>The shift.</strong> The logits at position \(t\) are the distribution over the token at position \(t+1\). For a prompt of \(n\) tokens and a response of \(T\), the rows that score the response are \(n-1\) to \(n+T-2\), counting from 0.</p>
+<p><strong>The mask.</strong> Only response tokens are actions. Prompt positions, padding and, for agents, tool output are multiplied by a mask \(m_t = 0\) before the sum, so the trainer adds up \(\sum_t m_t \log \pi_\theta(a_t \mid s_t)\).</p>
+<p><strong>The stop.</strong> The end-of-turn token is an action like any other. The policy chose to stop, and that choice gets credit or blame too (<a href="00b-generation.html">primer 2</a>).</p>
+<figure class="diagram"><svg class="dg" viewBox="0 0 720 252" role="img" aria-label="How the trainer computes the log-probability of each response. Token ids of prompt and response go through one forward pass to logits of shape batch by length by vocabulary. The rows that predict response tokens are kept, log-softmax and gather give one log-probability per token, and a masked sum gives one number per response."><g filter="url(#pw-ink)"><rect class="b paper " x="20" y="30" width="190" height="58" rx="8"/><rect class="b indigo " x="260" y="30" width="190" height="58" rx="8"/><rect class="b paper " x="500" y="30" width="200" height="58" rx="8"/><rect class="b  " x="500" y="140" width="200" height="58" rx="8"/><rect class="b ochre " x="260" y="140" width="190" height="58" rx="8"/><rect class="b sage " x="20" y="140" width="190" height="58" rx="8"/><path class="a" d="M210 59 L260 59" marker-end="url(#dg-arrow)"/><path class="a" d="M450 59 L500 59" marker-end="url(#dg-arrow)"/><path class="a" d="M600 88 L600 140" marker-end="url(#dg-arrow)"/><path class="a" d="M500 169 L450 169" marker-end="url(#dg-arrow)"/><path class="a" d="M260 169 L210 169" marker-end="url(#dg-arrow)"/></g><g><text x="115.0" y="55.5" text-anchor="middle">token ids</text><text x="115.0" y="74.5" text-anchor="middle" class="s">[B, n + T]</text><text x="355.0" y="55.5" text-anchor="middle">model πθ</text><text x="355.0" y="74.5" text-anchor="middle" class="s">one pass, causal mask</text><text x="600.0" y="55.5" text-anchor="middle">logits</text><text x="600.0" y="74.5" text-anchor="middle" class="s">[B, n + T, V]</text><text x="600.0" y="165.5" text-anchor="middle">keep rows n−1 … n+T−2</text><text x="600.0" y="184.5" text-anchor="middle" class="s">row t scores token t+1</text><text x="355.0" y="165.5" text-anchor="middle">log_softmax, gather</text><text x="355.0" y="184.5" text-anchor="middle" class="s">[B, T]: log πθ(aₜ | sₜ)</text><text x="115.0" y="165.5" text-anchor="middle">mask, sum over t</text><text x="115.0" y="184.5" text-anchor="middle" class="s">[B]: log πθ(y | x)</text><text x="360" y="238.5" text-anchor="middle" class="s">B = 8 answers of 1,024 tokens, V = 49,152, float32: the logits alone take 1.6 GB</text></g></svg><figcaption>from token ids to one log-probability per response, with the shape of the tensor at each step</figcaption></figure>
+<p>The middle tensor is the expensive one. For 8 answers of 1,024 tokens over this model's vocabulary, the logits hold \(8 \times 1{,}024 \times 49{,}152 \approx 4 \times 10^8\) numbers, 1.6 GB in 32-bit floats, before anything is stored for the backward pass. It pays to compute the log-softmax in chunks of positions and to keep only the gathered values.</p>
+
+<h3>Actions are tokens, not text</h3>
+<p>The policy chooses token ids, not characters. The same text can be spelled with many different token sequences, and each has its own probability. The model puts far more on one of them than on the rest: the sequence its tokeniser produces, which is how such text was spelled in its training data. The code at the end of this post scores "Addis Ababa" both ways and finds a log-probability of \(-18.1\) for the usual 4 tokens and \(-101.2\) for the same characters in 8 tokens.</p>
+<p>This matters in pipelines that turn the sampled tokens into text and then tokenise the text again to train on it. Re-tokenising gives the usual split, which need not be what the policy sampled, so the trainer can end up scoring a sequence of actions the policy never took. Keep the sampled token ids and train on those.</p>
+
+
+<h2>Sampling is the exploration</h2>
+<p>Classic RL agents explore by sometimes taking random actions. An LLM's action space is its whole vocabulary, tens of thousands of tokens, and a random token is almost always nonsense. Exploration instead comes from sampling the policy itself. Ask the same question eight times at a moderate temperature and you get eight different attempts, most of them sensible.</p>
+<p>Temperature \(T\) controls how different. It divides the logits \(z\) before the softmax:</p>
+<div class="eq">$$\pi(a) = \frac{\exp(z_a / T)}{\sum_b \exp(z_b / T)}$$</div>
+
+<div data-widget="sampler"></div>
+<h2>Temperature, entropy and the odds of a success</h2>
+<p>A useful single number for how much a policy explores is its <strong>entropy</strong> at a step, \(H = -\sum_a \pi(a) \log \pi(a)\), measured in nats when the logarithm is natural. It is 0 when one token has all the probability and \(\log V\) when all \(V\) tokens are equally likely. The widget above reports it in bits, which is nats divided by \(\ln 2 = 0.693\).</p>
+<div class="note example"><b>Worked example, toy numbers</b>
+<p>Three tokens with logits \((2,\ 1,\ 0)\). The most entropy three tokens can have is \(\ln 3 = 1.099\) nats.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Temperature \(T\)</th><th>Logits \(z/T\)</th><th>Probabilities</th><th>Entropy (nats)</th></tr></thead>
+<tbody>
+<tr><td>0.5</td><td>\((4,\ 2,\ 0)\)</td><td>\((0.867,\ 0.117,\ 0.016)\)</td><td>0.441</td></tr>
+<tr><td>1</td><td>\((2,\ 1,\ 0)\)</td><td>\((0.665,\ 0.245,\ 0.090)\)</td><td>0.832</td></tr>
+<tr><td>2</td><td>\((1,\ 0.5,\ 0)\)</td><td>\((0.506,\ 0.307,\ 0.186)\)</td><td>1.020</td></tr>
+</tbody></table></div>
+<p>The least likely token is drawn 1.6% of the time at \(T = 0.5\) and 18.6% of the time at \(T = 2\), more than eleven times as often. Temperature moves probability towards the tail without changing the order of the tokens.</p>
+<p>Now a whole answer. Suppose a correct response has probability \(p\) per sample. A group of \(G\) samples contains at least one correct response with probability \(1 - (1-p)^G\). At \(p = 0.05\): 0.337 with \(G = 8\), 0.962 with \(G = 64\). At \(p = 0.02\): 0.149 and 0.726.</p></div>
+<p>So there are two levers for exploration: make each sample more varied, or take more samples. Both cost something. Temperature above 1 lets in more nonsense along with the rare good answer. More samples cost generation time (<a href="26-engineering.html">post 26</a>). Methods that need a mix of right and wrong answers in each group feel this most (<a href="13-dead-groups-entropy.html">post 13</a>).</p>
+<p>One rule follows from the decision-process view. The policy that RL improves is the distribution the actions were sampled from. If the sampler uses temperature 0.7, or top-p sampling, which keeps only the smallest set of tokens whose probabilities add up to \(p\) and so cuts off the unreliable tail,<sup class="cite">[<a href="#ref-5">5</a>]</sup> then the log-probabilities in the update should come from that same modified distribution. Otherwise the update is computed for one policy using actions drawn from another, which is the off-policy problem of <a href="27-stale-samples.html">post 27</a>.</p>
+
+
+<div class="note insight"><b>Insight</b>
+<p>The pretrained prior does most of the exploring. This is why RL on LLMs works at all with so few samples per prompt, and also why it struggles when the right behaviour has almost no probability under the starting model. You cannot reinforce something you never sample.</p></div>
+
+<h2>How coarse is an action?</h2>
+<p>The token is the natural unit, but it is not the only one. The same episode can be read at three grains:</p>
+<ul>
+<li><strong>Token level.</strong> Thousands of actions per response. This is what the gradient is computed over.</li>
+<li><strong>Response level.</strong> One action per prompt. This is how single-turn methods such as GRPO assign credit: every token in a response shares one advantage.</li>
+<li><strong>Turn level.</strong> One action per tool call or message. This is the grain that matters for agents, in Part 5.</li>
+</ul>
+<p>Many disagreements between algorithms turn out to be disagreements about grain.</p>
+<p>Within one response, tokens are not equally important either. Most are close to forced: after "The capital of" the next tokens leave little to choose. The code below measures this. On a factual question the median entropy per token is 0.07 nats, and 1 token of 8 is above 1 nat. On an open request the median is 2.91 nats. In long reasoning traces from larger models, only a small fraction of tokens have high entropy, and they act as forks that decide which way the reasoning goes. Restricting the gradient to the 20% of tokens with the highest entropy matched full updates on an 8B model and beat them on 14B and 32B models.<sup class="cite">[<a href="#ref-6">6</a>]</sup> The gradient is computed per token, but the decisions are made at a few of them.</p>
+
+
+<h2>In code</h2>
+<p>The small chat model acting as a policy. For each prompt the code samples one response straight from \(\pi_\theta\) (temperature 1, no top-k, no top-p), keeps the logits the sampler saw, then scores the same response again with one teacher-forced pass, as a trainer would. It also measures the entropy of the policy at every step.</p>
+<pre class="code"><code><span class="c"># The model as a policy: sample a response, then score log pi(y | x) with one forward pass.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer, AutoModelForCausalLM
+
+torch.manual_seed(0)
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+
+<span class="k">def</span> act_and_score(question):
+    msgs = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: question + <span class="s">" Answer in one sentence."</span>}]
+    x = tok.apply_chat_template(msgs, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>)
+    x = x.input_ids
+    n = x.shape[1]
+    <span class="c"># Act: sample from pi itself (temperature 1, no top-k, no top-p), keep the raw logits.</span>
+    out = model.generate(x, do_sample=<span class="k">True</span>, temperature=1.0, top_k=0, top_p=1.0,
+                         max_new_tokens=40, return_dict_in_generate=<span class="k">True</span>,
+                         output_logits=<span class="k">True</span>, pad_token_id=tok.pad_token_id)
+    y = out.sequences[0, n:]                           <span class="c"># the actions a_1 .. a_T</span>
+    lp_act = torch.stack(out.logits, 1)[0].log_softmax(-1).gather(1, y[:, <span class="k">None</span>])[:, 0]
+    <span class="c"># Score: one teacher-forced pass over prompt + response, as the trainer does.</span>
+    <span class="k">with</span> torch.no_grad():
+        logits = model(out.sequences).logits[0]        <span class="c"># [n + T, V]</span>
+    logp = logits[n - 1:-1].log_softmax(-1)            <span class="c"># row t predicts token t + 1: shift</span>
+    lp = logp.gather(1, y[:, <span class="k">None</span>])[:, 0]              <span class="c"># [T]: log pi(a_t | s_t)</span>
+    H = -(logp.exp() * logp).sum(-1)                   <span class="c"># [T]: entropy of pi(. | s_t), nats</span>
+    print(<span class="s">f"</span>{question!r}<span class="s">\n  y = </span>{tok.decode(y, skip_special_tokens=<span class="k">True</span>)!r}<span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">  logits </span>{tuple(logits.shape)}<span class="s">, T = </span>{len(y)}<span class="s"> tokens, ends with </span><span class="s">"</span>
+          <span class="s">f"</span>{tok.decode(y[-1])}<span class="s">: </span>{y[-1].item() == tok.eos_token_id}<span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">  log pi(y|x): while sampling </span>{lp_act.sum():<span class="s">.4f</span>}<span class="s">, one forward pass </span><span class="s">"</span>
+          <span class="s">f"</span>{lp.sum():<span class="s">.4f</span>}<span class="s"> (largest per-token gap </span>{(lp_act - lp).abs().max():<span class="s">.0e</span>}<span class="s">)</span><span class="s">"</span>)
+    print(<span class="s">f"</span><span class="s">  entropy per token: median </span>{H.median():<span class="s">.2f</span>}<span class="s"> nats, </span><span class="s">"</span>
+          <span class="s">f"</span>{(H &gt; 1).sum().item()}<span class="s"> of </span>{len(y)}<span class="s"> tokens above 1 nat</span><span class="s">"</span>)
+
+act_and_score(<span class="s">"What is the capital of France?"</span>)
+act_and_score(<span class="s">"Suggest a name for a black cat."</span>)
+</code></pre><pre class="out"><code>'What is the capital of France?'
+  y = 'The capital of France is Paris.'
+  logits (50, 49152), T = 8 tokens, ends with &lt;|im_end|&gt;: True
+  log pi(y|x): while sampling -0.7345, one forward pass -0.7345 (largest per-token gap 2e-06)
+  entropy per token: median 0.07 nats, 1 of 8 tokens above 1 nat
+'Suggest a name for a black cat.'
+  y = "Ask someone to list and name all feline breeds, and follow up with a suggested name, such as Foxhound or Sphinx, to cater to Mike's adventurous nature."
+  logits (77, 49152), T = 34 tokens, ends with &lt;|im_end|&gt;: True
+  log pi(y|x): while sampling -98.3201, one forward pass -98.3201 (largest per-token gap 2e-05)
+  entropy per token: median 2.91 nats, 28 of 34 tokens above 1 nat</code></pre>
+<p>The two ways of computing \(\log \pi_\theta(y \mid x)\) agree, \(-0.7345\) both times, with per-token gaps of \(2 \times 10^{-6}\) from floating-point rounding. Here sampler and trainer are the same code on the same weights; in a real system they are not, and the gap is worth logging (see the recent work below). The logits tensor for the first prompt has 50 rows: 42 for the prompt and 8 for the response, and the answer is scored by rows 41 to 48. The two prompts show how differently one policy explores. The factual answer has probability \(e^{-0.7345} \approx 0.48\) and its median token entropy is 0.07 nats. The open request produces a 34-token answer that drifts off the question, with 28 of its tokens above 1 nat, the behaviour of a 135M model sampled at temperature 1.</p>
+<p>The second example scores one piece of text as two different sequences of actions.</p>
+<pre class="code"><code><span class="c"># Actions are tokens, not text: one string, two token sequences, two probabilities.</span>
+<span class="k">import</span> torch
+<span class="k">from</span> transformers <span class="k">import</span> AutoTokenizer, AutoModelForCausalLM
+
+name = <span class="s">"HuggingFaceTB/SmolLM2-135M-Instruct"</span>
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+
+msgs = [{<span class="s">"role"</span>: <span class="s">"user"</span>, <span class="s">"content"</span>: <span class="s">"What is the capital of Ethiopia? Two words."</span>}]
+x = tok.apply_chat_template(msgs, add_generation_prompt=<span class="k">True</span>, return_tensors=<span class="s">"pt"</span>).input_ids
+n = x.shape[1]
+
+<span class="k">def</span> log_pi(y):                                      <span class="c"># y: list of token ids, the actions</span>
+    y = torch.tensor([y + [tok.eos_token_id]])      <span class="c"># the policy must also choose to stop</span>
+    <span class="k">with</span> torch.no_grad():
+        logp = model(torch.cat([x, y], 1)).logits[0, n - 1:-1].log_softmax(-1)
+    <span class="k">return</span> logp.gather(1, y[0][:, <span class="k">None</span>]).sum().item()
+
+text = <span class="s">"Addis Ababa"</span>
+canonical = tok(text, add_special_tokens=<span class="k">False</span>).input_ids
+<span class="c"># The same characters, split one character per token after the first word.</span>
+first = tok(<span class="s">"Addis"</span>, add_special_tokens=<span class="k">False</span>).input_ids
+spelled = first + [tok.convert_tokens_to_ids(c <span class="k">if</span> c != <span class="s">" "</span> <span class="k">else</span> <span class="s">"Ġ"</span>) <span class="k">for</span> c <span class="k">in</span> <span class="s">" Ababa"</span>]
+<span class="k">for</span> ids <span class="k">in</span> (canonical, spelled):
+    <span class="k">assert</span> tok.decode(ids) == text                  <span class="c"># identical text either way</span>
+    pieces = [tok.decode([i]) <span class="k">for</span> i <span class="k">in</span> ids]
+    print(<span class="s">f"</span>{len(ids)}<span class="s"> tokens </span>{pieces}<span class="s">  log pi = </span>{log_pi(ids):<span class="s">8.3f</span>}<span class="s">"</span>)
+print(<span class="s">"re-tokenising the decoded text gives the canonical sequence:"</span>,
+      tok(tok.decode(spelled), add_special_tokens=<span class="k">False</span>).input_ids == canonical)
+</code></pre><pre class="out"><code>4 tokens ['Add', 'is', ' Ab', 'aba']  log pi =  -18.136
+8 tokens ['Add', 'is', ' ', 'A', 'b', 'a', 'b', 'a']  log pi = -101.221
+re-tokenising the decoded text gives the canonical sequence: True</code></pre>
+<p>Both sequences decode to the same characters. The difference of 83.1 in log-probability is a factor of about \(10^{36}\). Re-tokenising the decoded text gives back the 4-token version, so a pipeline that went through text would have trained on actions the policy did not take.</p>
+
+<h2>Recent work, 2025 to 2026</h2>
+<p><strong>Exploration runs out.</strong> Because exploration is sampling, it depends on the policy's entropy, and RL spends it. Across many runs without an intervention, policy entropy dropped sharply early in training, and performance saturated with it. The authors fitted performance as \(R = -a e^{H} + b\), which predicts the ceiling at \(H = 0\). They traced the fall to the covariance between a token's probability and its change in logit, which is proportional to its advantage in policy-gradient methods, and restrained the updates of high-covariance tokens to keep entropy up.<sup class="cite">[<a href="#ref-7">7</a>]</sup> Log the mean token entropy in every run (<a href="28-dashboard.html">post 28</a>).</p>
+<p><strong>A few tokens decide.</strong> The forking-token result above says the same thing from the other side: RL mostly adjusts the entropy of tokens that were already high-entropy, and training only on the 80% of tokens with the lowest entropy made results markedly worse.<sup class="cite">[<a href="#ref-6">6</a>]</sup></p>
+<p><strong>Explore early.</strong> Two methods put the randomness at the start of the answer, where the direction is set. One anneals the sampling temperature from high to low as the response is generated, which also keeps the sampling distribution close to the policy being trained.<sup class="cite">[<a href="#ref-8">8</a>]</sup> Another found that the first token's distribution is sharply concentrated and only weakly related to correctness, and spreads each group's samples evenly over the top first tokens.<sup class="cite">[<a href="#ref-9">9</a>]</sup></p>
+<p><strong>The sampler is not quite the policy.</strong> Real systems sample with a fast inference engine and train with another code path, at lower precision, so the two disagree on \(\log \pi_\theta\). One study traced much of the resulting instability to BF16 rounding and removed it by switching both sides to FP16.<sup class="cite">[<a href="#ref-10">10</a>]</sup> A December 2026 analysis separates two kinds of mismatch: a lag from stale weights, which refreshing the sampler removes, and an engine discrepancy, which survives every refresh and needs a correction in the loss.<sup class="cite">[<a href="#ref-11">11</a>]</sup> The check in the code above, sampler against trainer per token, is the measurement both start from.</p>
+<p><strong>You cannot reinforce what you never sample.</strong> Measured with pass@k at large k, RL-trained models beat their base models at small k but lose to them when k is large, which suggests the abilities they show were already in the base model's samples.<sup class="cite">[<a href="#ref-12">12</a>]</sup> <a href="18-teaching-or-sharpening.html">Post 18</a> weighs the evidence on both sides.</p>
+<div class="note recap"><b>Take away</b><ul>
+<li>The model's next-token distribution is a stochastic policy. No conversion needed.</li>
+<li>A response's log-probability is the sum of its tokens' log-probabilities.</li>
+<li>Exploration comes from sampling the model, so RL can only reinforce what the model sometimes does already.</li></ul></div><section class="quiz"><h2>Check yourself</h2><details><summary><span>A response has tokens with probabilities 0.9, 0.9 and 0.5. What is its probability and its log-probability?</span></summary><div class="ans"><p>\(0.9 \times 0.9 \times 0.5 = 0.405\). The log-probability is \(-0.105 - 0.105 - 0.693 = -0.904\).</p></div></details><details><summary><span>Classic RL agents explore by sometimes acting at random. Why does that not work for an LLM, and what replaces it?</span></summary><div class="ans"><p>The action space is the whole vocabulary, and a random token is almost always nonsense. Exploration comes from sampling the model's own distribution, which gives varied but sensible attempts.</p></div></details><details><summary><span>A useful behaviour has essentially zero probability under the starting model. Can RL reinforce it?</span></summary><div class="ans"><p>Not until it is sampled at least once. RL can only reinforce what the model sometimes does already.</p></div></details><details><summary><span>A response has a prompt of \(n = 30\) tokens and \(T = 5\) response tokens, counting positions from 0. Which rows of the logits tensor score the response, and why not rows 30 to 34?</span></summary><div class="ans"><p>Rows 29 to 33, that is \(n-1\) to \(n+T-2\). The logits at position \(t\) are the distribution over the token at \(t+1\), so the first response token, at position 30, is scored by row 29. Row 34, the last, predicts a token after the response and is not used.</p></div></details><details><summary><span>A correct answer has probability 0.05 per sample. What is the chance that a group of 8 samples contains at least one, and what are the two ways to raise it?</span></summary><div class="ans"><p>\(1 - 0.95^8 = 0.337\). Take more samples (with 64 it is 0.962), or make each sample more varied, for example with a higher temperature, at the cost of more poor samples. Either way, if the probability is close to zero, nothing gets reinforced.</p></div></details></section><section class="refs" id="references"><h2>References</h2><ol><li id="ref-1">Richard S. Sutton and Andrew G. Barto (2018). <a href="http://incompleteideas.net/book/the-book-2nd.html">Reinforcement Learning: An Introduction</a>. Second edition. MIT Press.</li><li id="ref-2">Jianghan Shen, Siqi Luo, Yue Li, et al. (2026). <a href="https://arxiv.org/abs/2606.16733">A First-Principles Derivation of LLM Policy Optimization: From Expected Reward to GRPO and Its Structural Extensions</a>. arXiv:2606.16733.</li><li id="ref-3">Daniel M. Ziegler, Nisan Stiennon, Jeffrey Wu, et al. (2019). <a href="https://arxiv.org/abs/1909.08593">Fine-Tuning Language Models from Human Preferences</a>. arXiv:1909.08593.</li><li id="ref-4">Rajkumar Ramamurthy, Prithviraj Ammanabrolu, Kianté Brantley, et al. (2022). <a href="https://arxiv.org/abs/2210.01241">Is Reinforcement Learning (Not) for Natural Language Processing: Benchmarks, Baselines, and Building Blocks for Natural Language Policy Optimization</a>. arXiv:2210.01241.</li><li id="ref-5">Ari Holtzman, Jan Buys, Li Du, Maxwell Forbes and Yejin Choi (2019). <a href="https://arxiv.org/abs/1904.09751">The Curious Case of Neural Text Degeneration</a>. arXiv:1904.09751.</li><li id="ref-6">Shenzhi Wang, Le Yu, Chang Gao, et al. (2025). <a href="https://arxiv.org/abs/2506.01939">Beyond the 80/20 Rule: High-Entropy Minority Tokens Drive Effective Reinforcement Learning for LLM Reasoning</a>. arXiv:2506.01939.</li><li id="ref-7">Ganqu Cui, Yuchen Zhang, Jiacheng Chen, et al. (2025). <a href="https://arxiv.org/abs/2505.22617">The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models</a>. arXiv:2505.22617.</li><li id="ref-8">Chenghao Yang, Lin Gui, Chenxiao Yang, Victor Veitch, Lizhu Zhang and Zhuokai Zhao (2025). <a href="https://arxiv.org/abs/2510.05251">Let it Calm: Exploratory Annealed Decoding for Verifiable Reinforcement Learning</a>. arXiv:2510.05251.</li><li id="ref-9">Soeun Kim and Albert No (2026). <a href="https://arxiv.org/abs/2605.28295">Diversifying RLVR Rollouts via First-Token Exploration</a>. arXiv:2605.28295.</li><li id="ref-10">Penghui Qi, Zichen Liu, Xiangxin Zhou, et al. (2025). <a href="https://arxiv.org/abs/2510.26788">Defeating the Training-Inference Mismatch via FP16</a>. arXiv:2510.26788.</li><li id="ref-11">Runguo Li, Dezhen Lu and Lingxiang Gao (2026). <a href="https://arxiv.org/abs/2612.02058">Refresh or Reweight? Two Kinds of Training-Inference Mismatch in LLM Reinforcement Learning</a>. arXiv:2612.02058.</li><li id="ref-12">Yang Yue, Zhiqi Chen, Rui Lu, et al. (2025). <a href="https://arxiv.org/abs/2504.13837">Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?</a>. arXiv:2504.13837.</li></ol></section><nav class="pn" aria-label="Previous and next"><a href="01-why-rl.html"><small>&larr; Previous</small>Why RL comes after pretraining</a><a class="next" href="03-policy-gradient.html"><small>Next &rarr;</small>The policy gradient, from scratch</a></nav></article></div><script src="../img/manifest.js"></script>
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/widgets-a.js"></script>
+<script src="../assets/widgets-b.js"></script>
+<script src="../assets/widgets-c.js"></script>
+<script src="../assets/widgets-d.js"></script>
+<script src="../assets/widgets-e.js"></script>
+</body>
+</html>
